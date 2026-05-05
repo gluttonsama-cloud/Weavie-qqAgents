@@ -6,18 +6,24 @@ class QZoneZhiyouHintBar extends StatelessWidget {
   final FeedPost post;
   final AgentSuggestion suggestion;
   final VoidCallback onRemember;
-  final VoidCallback onReply;
-  final VoidCallback onLater;
   final VoidCallback onDismiss;
+  final VoidCallback? onReply;
+  final VoidCallback? onLater;
+  final bool isSaved;
+  final int savedCount;
+  final VoidCallback? onViewSaved;
 
   const QZoneZhiyouHintBar({
     super.key,
     required this.post,
     required this.suggestion,
     required this.onRemember,
-    required this.onReply,
-    required this.onLater,
     required this.onDismiss,
+    this.onReply,
+    this.onLater,
+    this.isSaved = false,
+    this.savedCount = 0,
+    this.onViewSaved,
   });
 
   @override
@@ -32,27 +38,37 @@ class QZoneZhiyouHintBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.auto_awesome_outlined,
-            size: 16,
-            color: Color(0xFF0099FF),
+          Icon(
+            isSaved ? Icons.check_circle : Icons.auto_awesome_outlined,
+            size: 18,
+            color: isSaved ? const Color(0xFF22C55E) : const Color(0xFF0099FF),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              suggestion.narration,
+              isSaved ? '已记下 $savedCount 条' : '这条动态有几件事可以记下',
               style: const TextStyle(fontSize: 13, color: Color(0xFF444444)),
             ),
           ),
-          _HintAction(label: '记一下', onTap: onRemember),
-          _HintAction(label: '帮我回', onTap: onReply),
-          _HintAction(label: '稍后', onTap: onLater),
-          _HintAction(label: '忽略', onTap: onDismiss),
+          if (isSaved) _HintAction(label: '查看', onTap: onViewSaved ?? () {}),
+          if (!isSaved) _HintAction(label: '记一下', onTap: onRemember),
           const SizedBox(width: 4),
-          GestureDetector(
-            onTap: onDismiss,
-            child: const Icon(Icons.close, size: 16, color: Colors.grey),
-          ),
+          if (isSaved)
+            const Icon(Icons.chevron_right, size: 18, color: Colors.grey)
+          else
+            GestureDetector(
+              key: ValueKey('qzone_hint_close_${post.id}'),
+              onTap: onDismiss,
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFE8F2FF),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.close, size: 16, color: Colors.grey),
+              ),
+            ),
         ],
       ),
     );

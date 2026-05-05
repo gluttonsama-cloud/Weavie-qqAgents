@@ -335,17 +335,16 @@ class _InputBarState extends State<InputBar> {
                 ),
               ),
               const Spacer(),
-              if (draft == null)
-                TextButton(
-                  key: const ValueKey('action_dock_skip'),
-                  onPressed: widget.onCloseAction,
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF999999),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    minimumSize: const Size(0, 32),
-                  ),
-                  child: const Text('暂不回复', style: TextStyle(fontSize: 14)),
+              TextButton(
+                key: const ValueKey('action_dock_skip'),
+                onPressed: widget.onCloseAction,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF999999),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  minimumSize: const Size(0, 32),
                 ),
+                child: const Text('暂不回复', style: TextStyle(fontSize: 14)),
+              ),
               IconButton(
                 onPressed: widget.onCloseAction,
                 padding: EdgeInsets.zero,
@@ -415,11 +414,6 @@ class _InputBarState extends State<InputBar> {
                 _buildOptionChip(
                   '稍微靠近',
                   () => widget.onAdjustDraft?.call(DraftAdjustment.closer),
-                ),
-                _buildOptionChip(
-                  '发送',
-                  _send,
-                  key: const ValueKey('action_dock_send'),
                 ),
               ],
             ),

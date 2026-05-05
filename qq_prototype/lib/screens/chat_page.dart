@@ -15,7 +15,7 @@ import '../widgets/input_bar.dart';
 import '../widgets/zhiyou_memory_card_stack.dart';
 import 'chat_settings_page.dart';
 import 'group_info_page.dart';
-
+import 'person_card_screen.dart';
 
 class ChatPage extends StatefulWidget {
   final String conversationId;
@@ -256,6 +256,16 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
+  void _openPersonCard(Conversation conv) {
+    if (conv.isGroup) return;
+    final friendId = conv.contact?.id;
+    if (friendId == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PersonCardScreen(friendId: friendId)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<AppState>(
@@ -273,6 +283,7 @@ class _ChatPageState extends State<ChatPage> {
             children: [
               Expanded(
                 child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
                   onTap: () => FocusScope.of(context).unfocus(),
                   child: ListView.builder(
                     controller: _scrollController,
@@ -316,13 +327,16 @@ class _ChatPageState extends State<ChatPage> {
                               ),
                             ),
                           Stack(
+                            key: isHighlighted
+                                ? const ValueKey('highlighted_source_message')
+                                : null,
                             clipBehavior: Clip.none,
                             children: [
                               Positioned.fill(
-                                left: -12, // 抵消 ListView 的 12px padding
+                                left: -12,
                                 right: -12,
-                                top: -8, // 向上外扩，给名字留白
-                                bottom: -8, // 再向下多 4px
+                                top: -8,
+                                bottom: -8,
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 400),
                                   color: isHighlighted
@@ -335,33 +349,22 @@ class _ChatPageState extends State<ChatPage> {
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    key: isHighlighted
-                                        ? const ValueKey(
-                                            'highlighted_source_message',
-                                          )
-                                        : null,
-                                    child: ChatBubble(msg: msg, conv: conv),
-                                  ),
+                                  ChatBubble(msg: msg, conv: conv),
                                   if (_shouldShowMemoryCapture(index, conv))
-                                    Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          left: 44,
-                                          top: 4,
-                                          bottom: 4,
-                                        ),
-                                        child: _RecordCapsule(
-                                          onPressed: _openMemoryCards,
-                                        ),
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        left: 44,
+                                        top: 4,
+                                      ),
+                                      child: _RecordCapsule(
+                                        onPressed: _openMemoryCards,
                                       ),
                                     ),
                                 ],
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12), // 在高亮层外增加间距
+                          const SizedBox(height: 12),
                         ],
                       );
                     },
@@ -528,6 +531,16 @@ class _ChatPageState extends State<ChatPage> {
               ],
             ),
             actions: [
+              if (!conv.isGroup)
+                IconButton(
+                  tooltip: 'TA的人物卡',
+                  icon: const Icon(
+                    Icons.contact_page_outlined,
+                    color: Colors.black,
+                    size: 24,
+                  ),
+                  onPressed: () => _openPersonCard(conv),
+                ),
               IconButton(
                 icon: const Icon(Icons.menu, color: Colors.black, size: 28),
                 onPressed: () {

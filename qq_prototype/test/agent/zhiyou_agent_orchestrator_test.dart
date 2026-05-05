@@ -121,24 +121,26 @@ void main() {
 
     test('确认当前卡只写入当前记忆', () {
       final group = orchestrator.inspectChatForMemoryCapture('conv_c1')!;
+      final initialMemoryCount = state.memoriesForFriend('c1').length;
 
       orchestrator.confirmMemoryCaptureItem(group, group.items.first.id);
 
       final memories = state.memoriesForFriend('c1');
-      expect(memories, hasLength(1));
-      expect(memories.single.title, '小陈生日将近');
+      expect(memories, hasLength(initialMemoryCount + 1));
+      expect(memories.last.title, '小陈生日将近');
     });
 
     test('确认第二张卡保存近期事项，且不混入生日标题', () {
       final group = orchestrator.inspectChatForMemoryCapture('conv_c1')!;
       final event = group.items[1];
+      final initialMemoryCount = state.memoriesForFriend('c1').length;
 
       orchestrator.confirmMemoryCaptureItem(group, event.id);
 
       final memories = state.memoriesForFriend('c1');
-      expect(memories, hasLength(1));
-      expect(memories.single.title, '小陈最近在赶 AIGC 比赛');
-      expect(memories.single.title, isNot(contains('生日')));
+      expect(memories, hasLength(initialMemoryCount + 1));
+      expect(memories.last.title, '小陈最近在赶 AIGC 比赛');
+      expect(memories.last.title, isNot(contains('生日')));
     });
   });
 
@@ -203,6 +205,25 @@ void main() {
       final suggestion = orchestrator.inspectDynamic('test_f3');
       expect(suggestion, isNull);
     });
+
+    test('小沐 AIGC 动态返回 4 条可确认记忆', () {
+      final group = orchestrator.inspectDynamicForMemoryCapture('f0');
+
+      expect(group, isNotNull);
+      expect(group!.friendId, 'c11');
+      expect(group.items.map((item) => item.title), [
+        '报名了 AIGC 比赛',
+        '这个月要赶作品',
+        '比赛结束后想去上海',
+        '喜欢抹茶拿铁',
+      ]);
+      expect(group.items.map((item) => item.frontTag), [
+        '事件',
+        '近况',
+        '计划',
+        '喜好',
+      ]);
+    });
   });
 
   group('inspectChatForAction', () {
@@ -225,10 +246,10 @@ void main() {
     test('织入后 memories 增加', () {
       final suggestion = orchestrator.inspectChat('conv_c1');
       expect(suggestion, isNotNull);
-      expect(state.memories, isEmpty);
+      final initialMemoryCount = state.memories.length;
 
       orchestrator.weaveSuggestion(suggestion!.id);
-      expect(state.memories, isNotEmpty);
+      expect(state.memories.length, greaterThan(initialMemoryCount));
     });
 
     test('weaveSuggestion 可以从 AppState 恢复 suggestion', () {

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../agent/memory_capture_suggestion.dart';
 
+const double _memoryCardReadOnlyHeight = 316;
+
 class ZhiyouMemoryCardStack extends StatefulWidget {
   final MemoryCaptureGroup group;
   final int currentIndex;
@@ -182,10 +184,7 @@ class _ZhiyouMemoryCardStackState extends State<ZhiyouMemoryCardStack>
           child: IgnorePointer(
             child: Opacity(
               opacity: lerpDouble(0.4, 1.0, rightProg)!,
-              child: Transform.scale(
-                scale: lerpDouble(0.95, 1.0, rightProg)!,
-                child: _readOnlyCard(prev, widget.currentIndex - 1, total),
-              ),
+              child: _readOnlyCard(prev, widget.currentIndex - 1, total),
             ),
           ),
         ),
@@ -225,7 +224,6 @@ class _ZhiyouMemoryCardStackState extends State<ZhiyouMemoryCardStack>
       final activeLeft = sideMargin;
 
       final tx = lerpDouble(0, activeLeft - peekLeft, leftProg)!;
-      final scale = lerpDouble(0.96, 1.0, leftProg)!;
       final opacity = _dragOffset <= 0
           ? lerpDouble(0.7, 1.0, leftProg)!
           : lerpDouble(0.7, 0.2, rightProg)!;
@@ -238,13 +236,9 @@ class _ZhiyouMemoryCardStackState extends State<ZhiyouMemoryCardStack>
           child: IgnorePointer(
             child: Transform.translate(
               offset: Offset(tx, 0), // 移除 ty，防止切换完成时产生纵向跳动
-              child: Transform.scale(
-                scale: scale,
-                alignment: Alignment.bottomLeft,
-                child: Opacity(
-                  opacity: opacity.clamp(0.0, 1.0),
-                  child: _readOnlyCard(item, widget.currentIndex + 1, total),
-                ),
+              child: Opacity(
+                opacity: opacity.clamp(0.0, 1.0),
+                child: _readOnlyCard(item, widget.currentIndex + 1, total),
               ),
             ),
           ),
@@ -293,75 +287,23 @@ class _ZhiyouMemoryCardStackState extends State<ZhiyouMemoryCardStack>
 
   Widget _readOnlyCard(MemoryCaptureItem item, int index, int total) {
     return ExcludeSemantics(
-      child: _MemoryPreviewCard(item: item, index: index, total: total),
-    );
-  }
-}
-
-class _MemoryPreviewCard extends StatelessWidget {
-  final MemoryCaptureItem item;
-  final int index;
-  final int total;
-
-  const _MemoryPreviewCard({
-    required this.item,
-    required this.index,
-    required this.total,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFEDEAFB)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF7766AA).withValues(alpha: 0.10),
-            blurRadius: 24,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _MemoryTag(label: item.frontTag),
-              const Spacer(),
-              Text(
-                '${index + 1} / $total',
-                style: const TextStyle(fontSize: 13, color: Color(0xFF9A96A3)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            item.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF211C2E),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            item.description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 14,
-              height: 1.45,
-              color: Color(0xFF777181),
-            ),
-          ),
-        ],
+      child: _MemoryCard(
+        item: item,
+        index: index,
+        total: total,
+        isEditing: false,
+        isPreview: true,
+        selectedTimeHint: item.timeHint,
+        selectedReminderMode: item.reminderMode,
+        onEdit: () {},
+        onCancelEdit: () {},
+        onSelectTimeHint: (_) {},
+        onPickDate: (_) {},
+        onSelectReminderMode: (_) {},
+        onSave: () {},
+        onIgnore: () {},
+        onViewSource: () {},
+        onFriendLink: () {},
       ),
     );
   }
@@ -372,6 +314,7 @@ class _MemoryCard extends StatelessWidget {
   final int index;
   final int total;
   final bool isEditing;
+  final bool isPreview;
   final String? selectedTimeHint;
   final String selectedReminderMode;
   final VoidCallback onEdit;
@@ -389,6 +332,7 @@ class _MemoryCard extends StatelessWidget {
     required this.index,
     required this.total,
     required this.isEditing,
+    this.isPreview = false,
     required this.selectedTimeHint,
     required this.selectedReminderMode,
     required this.onEdit,
@@ -404,7 +348,9 @@ class _MemoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final role = isPreview ? 'peek' : 'current';
+    final card = Container(
+      key: ValueKey(isPreview ? 'memory_peek_card' : 'memory_front_card'),
       decoration: BoxDecoration(
         boxShadow: [
           BoxShadow(
@@ -541,6 +487,7 @@ class _MemoryCard extends StatelessWidget {
                   children: [
                     Text(
                       item.sourceLabel,
+                      key: ValueKey('memory_source_$role'),
                       style: const TextStyle(
                         color: Color(0xFF9A96A3),
                         fontSize: 15,
@@ -553,13 +500,13 @@ class _MemoryCard extends StatelessWidget {
                     InkWell(
                       onTap: onViewSource,
                       borderRadius: BorderRadius.circular(4),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 4,
                           vertical: 4,
                         ),
-                        key: ValueKey('memory_view_source_current'),
-                        child: Text(
+                        key: ValueKey('memory_view_source_$role'),
+                        child: const Text(
                           '查看原文',
                           style: TextStyle(
                             color: Color(0xFF6550FF),
@@ -577,10 +524,14 @@ class _MemoryCard extends StatelessWidget {
               Row(
                 children: [
                   TextButton(
-                    key: isEditing
+                    key: isPreview || isEditing
                         ? null
                         : const ValueKey('memory_ignore_current'),
-                    onPressed: isEditing ? onCancelEdit : onIgnore,
+                    onPressed: isPreview
+                        ? null
+                        : isEditing
+                        ? onCancelEdit
+                        : onIgnore,
                     style: TextButton.styleFrom(
                       foregroundColor: const Color(0xFFA5A2AD),
                     ),
@@ -589,8 +540,10 @@ class _MemoryCard extends StatelessWidget {
                   const Spacer(),
                   if (!isEditing)
                     TextButton(
-                      key: const ValueKey('memory_edit_current'),
-                      onPressed: onEdit,
+                      key: isPreview
+                          ? const ValueKey('memory_edit_peek')
+                          : const ValueKey('memory_edit_current'),
+                      onPressed: isPreview ? null : onEdit,
                       style: TextButton.styleFrom(
                         foregroundColor: const Color(0xFF6550FF),
                       ),
@@ -598,8 +551,10 @@ class _MemoryCard extends StatelessWidget {
                     ),
                   const SizedBox(width: 12),
                   _GradientButton(
-                    key: const ValueKey('memory_save_current'),
-                    onPressed: onSave,
+                    key: isPreview
+                        ? const ValueKey('memory_save_peek')
+                        : const ValueKey('memory_save_current'),
+                    onPressed: isPreview ? () {} : onSave,
                     text: isEditing ? '保存并记入' : '记入这条',
                   ),
                 ],
@@ -609,35 +564,13 @@ class _MemoryCard extends StatelessWidget {
         ),
       ),
     );
+
+    if (isEditing) return card;
+    return SizedBox(height: _memoryCardReadOnlyHeight, child: card);
   }
 
   List<String> _timeValues(MemoryCaptureItem item) =>
       item.frontTag == '重要日子' ? ['下周三', '生日当天', '不设时间'] : ['不设时间'];
-}
-
-// (Remaining sub-widgets kept for integrity)
-class _MemoryTag extends StatelessWidget {
-  final String label;
-  const _MemoryTag({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1EEFF),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Color(0xFF8B6BFF),
-          fontWeight: FontWeight.w700,
-          fontSize: 12,
-        ),
-      ),
-    );
-  }
 }
 
 class _EditableMemorySentence extends StatelessWidget {

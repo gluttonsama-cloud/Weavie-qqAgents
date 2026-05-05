@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../agent/action_suggestion.dart';
 import '../agent/agent_suggestion.dart';
 import '../agent/memory_capture_suggestion.dart';
 import '../agent/zhiyou_agent_orchestrator.dart';
-import '../models/action_guide.dart';
+import '../models/feed_post.dart';
 import '../state/app_state.dart';
+import '../widgets/qzone_memory_confirm_panel.dart';
 import '../widgets/qzone_zhiyou_hint_bar.dart';
-import '../widgets/zhiyou_memory_card_stack.dart';
 import 'profile_page.dart';
 
 class DynamicListScreen extends StatefulWidget {
@@ -21,15 +20,12 @@ class DynamicListScreen extends StatefulWidget {
 class _DynamicListScreenState extends State<DynamicListScreen> {
   final Map<String, AgentSuggestion> _dynamicSuggestions = {};
   final Set<String> _scannedPostIds = {};
-  final TextEditingController _draftController = TextEditingController();
   final Set<String> _locallyDismissed = {};
+  final Map<String, int> _savedMemoryCounts = {};
 
   ZhiyouAgentOrchestrator? _orchestrator;
   MemoryCaptureGroup? _memoryGroup;
-  int _memoryIndex = 0;
-  ActionSuggestion? _actionSuggestion;
-  ActionSelectionResult? _boundaryResult;
-  GeneratedMessage? _draft;
+  String? _activeMemoryPostId;
   bool _scanScheduled = false;
 
   @override
@@ -42,12 +38,6 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
         if (mounted) _scanDynamics();
       });
     }
-  }
-
-  @override
-  void dispose() {
-    _draftController.dispose();
-    super.dispose();
   }
 
   void _scanDynamics() {
@@ -112,23 +102,7 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
     if (group == null) return;
     setState(() {
       _memoryGroup = group;
-      _memoryIndex = 0;
-      _actionSuggestion = null;
-      _boundaryResult = null;
-      _draft = null;
-      _draftController.clear();
-    });
-  }
-
-  void _openActionDock(String postId) {
-    final action = _orchestrator!.inspectDynamicForAction(postId);
-    if (action == null) return;
-    setState(() {
-      _actionSuggestion = action;
-      _boundaryResult = null;
-      _draft = null;
-      _draftController.clear();
-      _memoryGroup = null;
+      _activeMemoryPostId = postId;
     });
   }
 
@@ -140,97 +114,19 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
     });
   }
 
-  void _saveMemoryItem(
-    MemoryCaptureItem item, {
-    String? title,
-    String? description,
-    String? timeHint,
-    String? reminderMode,
-  }) {
+  void _saveMemoryItems(List<MemoryCaptureItem> items) {
     final group = _memoryGroup;
+    final postId = _activeMemoryPostId;
     if (group == null) return;
-    _orchestrator!.confirmMemoryCaptureItem(
-      group,
-      item.id,
-      title: title,
-      description: description,
-      timeHint: timeHint,
-      reminderMode: reminderMode,
-    );
-    _advanceMemoryGroup();
-  }
-
-  void _ignoreMemoryItem(MemoryCaptureItem item) {
-    _advanceMemoryGroup();
-  }
-
-  void _advanceMemoryGroup() {
-    final group = _memoryGroup;
-    if (group == null) return;
-    if (_memoryIndex < group.items.length - 1) {
-      setState(() => _memoryIndex += 1);
-    } else {
-      setState(() {
-        _memoryGroup = null;
-        _memoryIndex = 0;
-      });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('已记入星图')));
+    for (final item in items) {
+      _orchestrator!.confirmMemoryCaptureItem(group, item.id);
     }
-  }
-
-  void _selectActionOption(ActionOption option) {
-    final action = _actionSuggestion;
-    if (action == null) return;
-    final result = _orchestrator!.selectActionOption(
-      scenario: action.scenario,
-      optionId: option.id,
-    );
-    if (result.requiresBoundaryQuestion) {
-      setState(() {
-        _boundaryResult = result;
-        _draft = null;
-        _draftController.clear();
-      });
-      return;
+    if (postId != null) {
+      _savedMemoryCounts[postId] = items.length;
     }
-    _setDraft(result.generatedMessage);
-  }
-
-  void _selectBoundaryOption(ActionOption option) {
-    final action = _actionSuggestion;
-    final boundary = _boundaryResult;
-    if (action == null || boundary == null) return;
-    _setDraft(
-      _orchestrator!.generateMessage(
-        scenario: action.scenario,
-        optionId: boundary.option.id,
-        boundaryOptionId: option.id,
-      ),
-    );
-  }
-
-  void _adjustDraft(DraftAdjustment adjustment) {
-    final draft = _draft;
-    if (draft == null) return;
-    _setDraft(_orchestrator!.adjustDraft(draft, adjustment));
-  }
-
-  void _setDraft(GeneratedMessage? draft) {
     setState(() {
-      _draft = draft;
-      _boundaryResult = null;
-      _draftController.text = draft?.text ?? '';
-    });
-  }
-
-  void _closeActionDock() {
-    setState(() {
-      _actionSuggestion = null;
-      _boundaryResult = null;
-      _draft = null;
-      _draftController.clear();
+      _memoryGroup = null;
+      _activeMemoryPostId = null;
     });
   }
 
@@ -451,21 +347,7 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
                                       height: 1.4,
                                     ),
                                   ),
-                                  if (post.hasImage)
-                                    Container(
-                                      margin: const EdgeInsets.only(top: 8),
-                                      height: 180,
-                                      width: double.infinity,
-                                      decoration: BoxDecoration(
-                                        color: Colors.grey[200],
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Icon(
-                                        Icons.image,
-                                        color: Colors.grey,
-                                        size: 50,
-                                      ),
-                                    ),
+                                  if (post.hasImage) _buildPostImage(post),
                                   const SizedBox(height: 12),
                                   Row(
                                     mainAxisAlignment:
@@ -557,20 +439,19 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
                                   ),
 
                                   // 织友动态轻浮条
-                                  if (_dynamicSuggestions.containsKey(
-                                        post.id,
-                                      ) &&
-                                      !state.dismissedQZonePrompts.contains(
-                                        post.id,
-                                      ) &&
-                                      !_locallyDismissed.contains(post.id))
+                                  if (_shouldShowZhiyouHint(state, post.id))
                                     QZoneZhiyouHintBar(
                                       post: post,
                                       suggestion: _dynamicSuggestions[post.id]!,
+                                      isSaved: _savedMemoryCounts.containsKey(
+                                        post.id,
+                                      ),
+                                      savedCount:
+                                          _savedMemoryCounts[post.id] ?? 0,
                                       onRemember: () =>
                                           _openMemoryCapture(post.id),
-                                      onReply: () => _openActionDock(post.id),
-                                      onLater: () => _dismissPost(post.id),
+                                      onViewSaved: () =>
+                                          _openMemoryCapture(post.id),
                                       onDismiss: () => _dismissPost(post.id),
                                     ),
 
@@ -675,26 +556,30 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
                 ],
               ),
               if (_memoryGroup != null)
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 24,
-                  child: ZhiyouMemoryCardStack(
-                    group: _memoryGroup!,
-                    currentIndex: _memoryIndex,
-                    onSwipe: (index) => setState(() => _memoryIndex = index),
-                    onSaveCurrent: _saveMemoryItem,
-                    onIgnoreCurrent: _ignoreMemoryItem,
-                    onViewSource: (_) {},
-                    onFriendLink: (_) {},
+                Positioned.fill(
+                  child: GestureDetector(
+                    onTap: () => setState(() {
+                      _memoryGroup = null;
+                      _activeMemoryPostId = null;
+                    }),
+                    child: Container(
+                      color: Colors.black.withValues(alpha: 0.4),
+                    ),
                   ),
                 ),
-              if (_actionSuggestion != null)
+              if (_memoryGroup != null)
                 Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 16,
-                  child: _buildActionDock(),
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: QZoneMemoryConfirmPanel(
+                    group: _memoryGroup!,
+                    onConfirm: _saveMemoryItems,
+                    onCancel: () => setState(() {
+                      _memoryGroup = null;
+                      _activeMemoryPostId = null;
+                    }),
+                  ),
                 ),
             ],
           ),
@@ -703,145 +588,27 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
     );
   }
 
-  Widget _buildActionDock() {
-    final action = _actionSuggestion!;
-    final boundary = _boundaryResult;
-    final draft = _draft;
-    return Material(
-      elevation: 10,
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFECEEF2)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.auto_awesome,
-                  color: Color(0xFF7667FF),
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    action.plan.question,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF333333),
-                    ),
-                  ),
-                ),
-                TextButton(
-                  key: const ValueKey('dynamic_action_skip'),
-                  onPressed: _closeActionDock,
-                  child: const Text('暂不回复'),
-                ),
-                IconButton(
-                  onPressed: _closeActionDock,
-                  icon: const Icon(Icons.close, color: Colors.grey),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (boundary != null) ...[
-              Text(
-                boundary.boundaryQuestion ?? '',
-                style: const TextStyle(fontSize: 14, color: Color(0xFF666666)),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: boundary.boundaryOptions
-                    .map(
-                      (option) => _ActionChipButton(
-                        label: option.label,
-                        onTap: () => _selectBoundaryOption(option),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ] else if (draft == null) ...[
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: action.plan.options
-                    .map(
-                      (option) => _ActionChipButton(
-                        label: option.label,
-                        onTap: () => _selectActionOption(option),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ] else ...[
-              TextField(
-                controller: _draftController,
-                minLines: 1,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                ),
-                onChanged: (value) {
-                  _draft = GeneratedMessage(
-                    optionId: draft.optionId,
-                    text: value,
-                    tweaks: draft.tweaks,
-                    adjustments: draft.adjustments,
-                  );
-                },
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _ActionChipButton(
-                    label: '更自然',
-                    onTap: () => _adjustDraft(DraftAdjustment.natural),
-                  ),
-                  _ActionChipButton(
-                    label: '更克制',
-                    onTap: () => _adjustDraft(DraftAdjustment.restrained),
-                  ),
-                  _ActionChipButton(
-                    label: '稍微靠近',
-                    onTap: () => _adjustDraft(DraftAdjustment.closer),
-                  ),
-                  _ActionChipButton(
-                    key: const ValueKey('dynamic_action_send'),
-                    label: '发送',
-                    onTap: () {
-                      context.read<AppState>().addComment(
-                        action.triggerId,
-                        _draftController.text.trim(),
-                      );
-                      _closeActionDock();
-                    },
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
+  bool _shouldShowZhiyouHint(AppState state, String postId) {
+    if (!_dynamicSuggestions.containsKey(postId)) return false;
+    if (_savedMemoryCounts.containsKey(postId)) return true;
+    return !state.dismissedQZonePrompts.contains(postId) &&
+        !_locallyDismissed.contains(postId);
+  }
+
+  Widget _buildPostImage(FeedPost post) {
+    if (post.id == 'f0') {
+      return const _MatchaLatteImage(key: ValueKey('qzone_matcha_image_f0'));
+    }
+    return Container(
+      key: ValueKey('qzone_image_${post.id}'),
+      margin: const EdgeInsets.only(top: 8),
+      height: 180,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFEFF1),
+        borderRadius: BorderRadius.circular(8),
       ),
+      child: const Icon(Icons.image, color: Colors.grey, size: 50),
     );
   }
 
@@ -859,27 +626,184 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
   }
 }
 
-class _ActionChipButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-
-  const _ActionChipButton({
-    super.key,
-    required this.label,
-    required this.onTap,
-  });
+class _MatchaLatteImage extends StatelessWidget {
+  const _MatchaLatteImage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: const Color(0xFF333333),
-        side: const BorderSide(color: Color(0xFFE7E9EF)),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      height: 180,
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFF6F1E6), Color(0xFFE9F2F1), Color(0xFFD9EEF4)],
+        ),
       ),
-      child: Text(label),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            right: -36,
+            top: -28,
+            child: Container(
+              width: 150,
+              height: 150,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.42),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 24,
+            bottom: -18,
+            child: Transform.rotate(
+              angle: -0.14,
+              child: Container(
+                width: 72,
+                height: 102,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE7D9BD),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.08),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 190,
+            bottom: 18,
+            child: Transform.rotate(
+              angle: 0.09,
+              child: Container(
+                width: 150,
+                height: 92,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.82),
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: List.generate(
+                    5,
+                    (index) => Container(
+                      width: 110,
+                      height: 3,
+                      color: const Color(0xFFD8D1C6),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 94,
+            top: 28,
+            child: Transform.rotate(
+              angle: 0.05,
+              child: Container(
+                width: 112,
+                height: 132,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.54),
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(24),
+                    top: Radius.circular(16),
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.78),
+                    width: 3,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 22,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      height: 36,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF3E8CF),
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(13),
+                        ),
+                      ),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            left: 18,
+                            top: 11,
+                            child: Container(
+                              width: 58,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.68),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0xFFA5B16B),
+                              Color(0xFF6F8845),
+                              Color(0xFF526A39),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 164,
+            top: 8,
+            child: Transform.rotate(
+              angle: -0.16,
+              child: Container(
+                width: 6,
+                height: 112,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF4DEC0),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

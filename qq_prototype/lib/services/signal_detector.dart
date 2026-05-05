@@ -148,6 +148,68 @@ class SignalDetector {
       );
     }
 
+    if (content.contains('报上') &&
+        content.contains('AIGC') &&
+        content.contains('比赛')) {
+      signals.add(
+        DetectedSignal(
+          id: 'sig_${friendId}_event_aigc_signup',
+          friendId: friendId,
+          source: SignalSource.dynamic,
+          type: SignalType.event,
+          summary: '报名了 AIGC 比赛',
+          evidenceSnippet: content,
+          sensitivity: SensitivityLevel.low,
+          confidence: 0.92,
+        ),
+      );
+    }
+
+    if (content.contains('熬夜赶作品') || content.contains('赶作品')) {
+      signals.add(
+        DetectedSignal(
+          id: 'sig_${friendId}_status_work_rush',
+          friendId: friendId,
+          source: SignalSource.dynamic,
+          type: SignalType.status,
+          summary: '这个月要赶作品',
+          evidenceSnippet: content,
+          sensitivity: SensitivityLevel.low,
+          confidence: 0.88,
+        ),
+      );
+    }
+
+    if (content.contains('想去上海')) {
+      signals.add(
+        DetectedSignal(
+          id: 'sig_${friendId}_event_shanghai_plan',
+          friendId: friendId,
+          source: SignalSource.dynamic,
+          type: SignalType.project,
+          summary: '比赛结束后想去上海',
+          evidenceSnippet: content,
+          sensitivity: SensitivityLevel.low,
+          confidence: 0.84,
+        ),
+      );
+    }
+
+    if (content.contains('抹茶拿铁')) {
+      signals.add(
+        DetectedSignal(
+          id: 'sig_${friendId}_topic_matcha_latte',
+          friendId: friendId,
+          source: SignalSource.dynamic,
+          type: SignalType.topic,
+          summary: '喜欢抹茶拿铁',
+          evidenceSnippet: content,
+          sensitivity: SensitivityLevel.low,
+          confidence: 0.90,
+        ),
+      );
+    }
+
     return signals;
   }
 

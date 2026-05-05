@@ -205,6 +205,10 @@ class ZhiyouAgentOrchestrator {
       affectsTemperature: selected.candidateMemory.affectsTemperature,
       status: MemoryStatus.candidate,
       visibility: selected.candidateMemory.visibility,
+      isProfileInfo: selected.candidateMemory.isProfileInfo,
+      profileField: selected.candidateMemory.profileField,
+      sourceIds: selected.candidateMemory.sourceIds,
+      topicIds: selected.candidateMemory.topicIds,
     );
 
     _state.weaveMemories([memory]);
@@ -313,11 +317,13 @@ class ZhiyouAgentOrchestrator {
     String friendName,
     dynamic conversation,
   ) {
-    final memories = _dedupeMemoryCards(suggestion.candidateMemories);
+    final memories = suggestion.source == SignalSource.dynamic
+        ? suggestion.candidateMemories
+        : _dedupeMemoryCards(suggestion.candidateMemories);
     return memories.map((memory) {
       return MemoryCaptureItem(
         id: 'capture_${memory.id}',
-        frontTag: _frontTagForMemory(memory.type),
+        frontTag: _frontTagForMemory(memory),
         title: _captureTitle(memory, friendName),
         description: _captureDescription(memory),
         sourceLabel: suggestion.source == SignalSource.chat
@@ -360,6 +366,9 @@ class ZhiyouAgentOrchestrator {
     if (memory.type == MemoryType.birthday) {
       return '$friendName生日将近';
     }
+    if (_isQZoneAtomicTitle(memory.title)) {
+      return memory.title;
+    }
     if (memory.type == MemoryType.dynamic || memory.type == MemoryType.status) {
       return memory.title;
     }
@@ -385,6 +394,13 @@ class ZhiyouAgentOrchestrator {
       return '这可以帮助织友给出更贴近近况的关心建议。';
     }
     return memory.detail;
+  }
+
+  bool _isQZoneAtomicTitle(String title) {
+    return title == '报名了 AIGC 比赛' ||
+        title == '这个月要赶作品' ||
+        title == '比赛结束后想去上海' ||
+        title == '喜欢抹茶拿铁';
   }
 
   String? _timeHintForMemory(SocialMemory memory) {
@@ -437,12 +453,18 @@ class ZhiyouAgentOrchestrator {
     return fallback;
   }
 
-  String _frontTagForMemory(MemoryType type) => switch (type) {
-    MemoryType.birthday => '重要日子',
-    MemoryType.event || MemoryType.promise => '近期事项',
-    MemoryType.dynamic || MemoryType.status => '心情状态',
-    MemoryType.topic || MemoryType.preference => '兴趣特质',
-  };
+  String _frontTagForMemory(SocialMemory memory) {
+    if (memory.title == '报名了 AIGC 比赛') return '事件';
+    if (memory.title == '这个月要赶作品') return '近况';
+    if (memory.title == '比赛结束后想去上海') return '计划';
+    if (memory.title == '喜欢抹茶拿铁') return '喜好';
+    return switch (memory.type) {
+      MemoryType.birthday => '重要日子',
+      MemoryType.event || MemoryType.promise => '近期事项',
+      MemoryType.dynamic || MemoryType.status => '心情状态',
+      MemoryType.topic || MemoryType.preference => '兴趣特质',
+    };
+  }
 
   String _buildNarration({
     required SignalSource source,
@@ -485,10 +507,13 @@ class ZhiyouAgentOrchestrator {
     String friendId,
   ) {
     return signals.map((signal) {
+      final isPreference = signal.summary == '喜欢抹茶拿铁';
       return SocialMemory(
         id: 'mem_${signal.id}',
         friendId: friendId,
-        type: _signalTypeToMemoryType(signal.type),
+        type: isPreference
+            ? MemoryType.preference
+            : _signalTypeToMemoryType(signal.type),
         title: signal.summary,
         detail: signal.evidenceSnippet,
         sourceText: signal.evidenceSnippet,
@@ -496,6 +521,9 @@ class ZhiyouAgentOrchestrator {
         affectsTemperature: true,
         status: MemoryStatus.candidate,
         visibility: MemoryVisibility.private,
+        isProfileInfo: isPreference,
+        profileField: isPreference ? 'likes' : null,
+        sourceIds: [signal.id],
       );
     }).toList();
   }

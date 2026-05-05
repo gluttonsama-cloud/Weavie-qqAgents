@@ -15,8 +15,9 @@ void main() {
 
     await tester.pumpAndSettle();
     final state = tester.element(find.byType(ChatPage)).read<AppState>();
+    final initialMemoryCount = state.memoriesForFriend('c1').length;
 
-    expect(state.memoriesForFriend('c1'), isEmpty);
+    expect(state.memoriesForFriend('c1'), hasLength(initialMemoryCount));
     expect(find.text('记一下'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
 
@@ -28,7 +29,7 @@ void main() {
     expect(find.text('1 / 2'), findsOneWidget);
     expect(find.text('小陈生日将近'), findsOneWidget);
     expect(find.text('生日当天可提醒你轻松祝福。'), findsOneWidget);
-    expect(find.text('来自与小陈的聊天'), findsOneWidget);
+    expect(find.text('来自与小陈的聊天'), findsWidgets);
     expect(
       find.byKey(const ValueKey('memory_view_source_current')),
       findsOneWidget,
@@ -36,6 +37,77 @@ void main() {
     expect(find.byKey(const ValueKey('memory_ignore_current')), findsOneWidget);
     expect(find.byKey(const ValueKey('memory_edit_current')), findsOneWidget);
     expect(find.byKey(const ValueKey('memory_save_current')), findsOneWidget);
+  });
+
+  testWidgets('聊天记录卡组：背后露出的卡片高度与前卡保持一致', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c1')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('记一下'));
+    await tester.pumpAndSettle();
+
+    final frontHeight = tester
+        .getSize(find.byKey(const ValueKey('memory_front_card')))
+        .height;
+    final peekHeight = tester
+        .getSize(find.byKey(const ValueKey('memory_peek_card')))
+        .height;
+
+    expect((frontHeight - peekHeight).abs(), lessThanOrEqualTo(1));
+  });
+
+  testWidgets('聊天记录卡组：背后卡与前置卡使用同一套只读布局', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c1')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('记一下'));
+    await tester.pumpAndSettle();
+
+    final frontBox = tester.getTopLeft(
+      find.byKey(const ValueKey('memory_front_card')),
+    );
+    final peekBox = tester.getTopLeft(
+      find.byKey(const ValueKey('memory_peek_card')),
+    );
+    final frontTitleBox = tester.getTopLeft(find.text('小陈生日将近'));
+    final peekTitleBox = tester.getTopLeft(find.text('小陈最近在赶 AIGC 比赛'));
+    final frontSourceBox = tester.getTopLeft(
+      find.byKey(const ValueKey('memory_source_current')),
+    );
+    final peekSourceBox = tester.getTopLeft(
+      find.byKey(const ValueKey('memory_source_peek')),
+    );
+    final frontSaveBox = tester.getTopLeft(
+      find.byKey(const ValueKey('memory_save_current')),
+    );
+    final peekSaveBox = tester.getTopLeft(
+      find.byKey(const ValueKey('memory_save_peek')),
+    );
+
+    expect(
+      (frontTitleBox.dy - frontBox.dy) - (peekTitleBox.dy - peekBox.dy),
+      moreOrLessEquals(0, epsilon: 1),
+    );
+    expect(
+      (frontSourceBox.dy - frontBox.dy) - (peekSourceBox.dy - peekBox.dy),
+      moreOrLessEquals(0, epsilon: 1),
+    );
+    expect(
+      (frontSaveBox.dy - frontBox.dy) - (peekSaveBox.dy - peekBox.dy),
+      moreOrLessEquals(0, epsilon: 1),
+    );
   });
 
   testWidgets('聊天记录卡组：记入当前卡后切到下一张且只保存一条', (tester) async {
@@ -48,14 +120,15 @@ void main() {
 
     await tester.pumpAndSettle();
     final state = tester.element(find.byType(ChatPage)).read<AppState>();
+    final initialMemoryCount = state.memoriesForFriend('c1').length;
 
     await tester.tap(find.text('记一下'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('memory_save_current')));
     await tester.pumpAndSettle();
 
-    expect(state.memoriesForFriend('c1'), hasLength(1));
-    expect(state.memoriesForFriend('c1').single.title, '小陈生日将近');
+    expect(state.memoriesForFriend('c1'), hasLength(initialMemoryCount + 1));
+    expect(state.memoriesForFriend('c1').last.title, '小陈生日将近');
     expect(find.text('近期事项'), findsOneWidget);
     expect(find.text('2 / 2'), findsOneWidget);
     expect(find.text('小陈最近在赶 AIGC 比赛'), findsOneWidget);
@@ -241,6 +314,7 @@ void main() {
 
     await tester.pumpAndSettle();
     final state = tester.element(find.byType(ChatPage)).read<AppState>();
+    final initialMemoryCount = state.memoriesForFriend('c1').length;
 
     await tester.tap(find.byIcon(Icons.auto_awesome));
     await tester.pumpAndSettle();
@@ -251,7 +325,7 @@ void main() {
     expect(find.text('带上比赛梗'), findsOneWidget);
     expect(find.text('发个表情包'), findsOneWidget);
     expect(find.text('暂不回复'), findsOneWidget);
-    expect(state.memoriesForFriend('c1'), isEmpty);
+    expect(state.memoriesForFriend('c1'), hasLength(initialMemoryCount));
 
     await tester.tap(find.text('带上比赛梗'));
     await tester.pumpAndSettle();
@@ -263,7 +337,7 @@ void main() {
     expect(find.text('更克制'), findsOneWidget);
     expect(find.text('稍微靠近'), findsOneWidget);
     expect(find.byKey(const ValueKey('action_dock_send')), findsOneWidget);
-    expect(state.memoriesForFriend('c1'), isEmpty);
+    expect(state.memoriesForFriend('c1'), hasLength(initialMemoryCount));
   });
 
   testWidgets('聊天 AI 建议链路：暂不回复关闭 dock 不生成草稿', (tester) async {
@@ -276,6 +350,7 @@ void main() {
 
     await tester.pumpAndSettle();
     final state = tester.element(find.byType(ChatPage)).read<AppState>();
+    final initialMemoryCount = state.memoriesForFriend('c1').length;
 
     await tester.tap(find.byIcon(Icons.auto_awesome));
     await tester.pumpAndSettle();
@@ -285,7 +360,7 @@ void main() {
     expect(find.text('想怎么祝福小陈？'), findsNothing);
     final input = tester.widget<EditableText>(find.byType(EditableText));
     expect(input.controller.text, isEmpty);
-    expect(state.memoriesForFriend('c1'), isEmpty);
+    expect(state.memoriesForFriend('c1'), hasLength(initialMemoryCount));
   });
 
   testWidgets('无信号聊天：没有记录胶囊，织友按钮给克制反馈', (tester) async {
