@@ -81,7 +81,7 @@ class StarMapBuilder {
 
   StarNodeType _memTypeToStarType(MemoryType type) => switch (type) {
     MemoryType.birthday => StarNodeType.birthdayMemory,
-    MemoryType.topic => StarNodeType.topic,
+    MemoryType.topic || MemoryType.preference => StarNodeType.topic,
     MemoryType.dynamic => StarNodeType.dynamic,
     MemoryType.event => StarNodeType.event,
     MemoryType.status => StarNodeType.status,

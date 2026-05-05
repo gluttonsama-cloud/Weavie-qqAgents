@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/contact.dart';
 import '../models/conversation.dart';
 import '../models/message.dart';
+import '../models/action_guide.dart';
+import '../agent/action_suggestion.dart';
 import '../state/app_state.dart';
 
 class InputBar extends StatefulWidget {
@@ -10,11 +14,27 @@ class InputBar extends StatefulWidget {
   final VoidCallback onSend;
   final VoidCallback onZhiyouPressed;
 
+  // AI 建议相关
+  final ActionSuggestion? activeAction;
+  final ActionSelectionResult? boundaryQuestion;
+  final GeneratedMessage? draft;
+  final VoidCallback? onCloseAction;
+  final ValueChanged<ActionOption>? onSelectOption;
+  final ValueChanged<ActionOption>? onSelectBoundaryOption;
+  final ValueChanged<DraftAdjustment>? onAdjustDraft;
+
   const InputBar({
     super.key,
     required this.conv,
     required this.onSend,
     required this.onZhiyouPressed,
+    this.activeAction,
+    this.boundaryQuestion,
+    this.draft,
+    this.onCloseAction,
+    this.onSelectOption,
+    this.onSelectBoundaryOption,
+    this.onAdjustDraft,
   });
 
   @override
@@ -25,6 +45,54 @@ class _InputBarState extends State<InputBar> {
   final _controller = TextEditingController();
   bool _showActions = false;
   bool _showMentionPicker = false;
+  Timer? _typingTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(() {
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _typingTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(InputBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 当有新草稿生成时，模拟打字机效果填入
+    if (widget.draft != null && widget.draft != oldWidget.draft) {
+      _animateTyping(widget.draft!.text);
+    }
+  }
+
+  void _animateTyping(String fullText) {
+    _typingTimer?.cancel();
+    _controller.clear();
+    int index = 0;
+    const duration = Duration(milliseconds: 30);
+
+    void nextChar() {
+      if (!mounted) return;
+      if (index < fullText.length) {
+        _controller.text = fullText.substring(0, index + 1);
+        _controller.selection = TextSelection.fromPosition(
+          TextPosition(offset: _controller.text.length),
+        );
+        index++;
+        _typingTimer = Timer(duration, nextChar);
+      } else {
+        _typingTimer = null;
+      }
+    }
+
+    nextChar();
+  }
 
   void _send() {
     if (_controller.text.trim().isEmpty) return;
@@ -34,6 +102,10 @@ class _InputBarState extends State<InputBar> {
     );
     _controller.clear();
     widget.onSend();
+    // 发送后关闭建议
+    if (widget.onCloseAction != null) {
+      widget.onCloseAction!();
+    }
   }
 
   void _insertMention(Contact c) {
@@ -51,31 +123,76 @@ class _InputBarState extends State<InputBar> {
     return Column(
       children: [
         if (_showMentionPicker && widget.conv.isGroup) _buildMentionPicker(),
+
+        // AI 建议扩展层 (带有更快的动效)
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 250),
+          transitionBuilder: (Widget child, Animation<double> animation) {
+            final offsetAnimation =
+                Tween<Offset>(
+                  begin: const Offset(0, 0.1),
+                  end: Offset.zero,
+                ).animate(
+                  CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                  ),
+                );
+
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(position: offsetAnimation, child: child),
+            );
+          },
+          child: widget.activeAction != null
+              ? KeyedSubtree(
+                  key: ValueKey('action_${widget.activeAction!.id}'),
+                  child: _buildActionExpansion(),
+                )
+              : const SizedBox.shrink(),
+        ),
+
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           decoration: const BoxDecoration(
-            color: Color(0xFFF7F8FA),
+            color: Colors.white,
             border: Border(
-              top: BorderSide(color: Color(0xFFE5E5E5), width: 0.5),
+              top: BorderSide(color: Color(0xFFF0F0F0), width: 0.5),
             ),
           ),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               IconButton(
                 onPressed: () {},
-                icon: const Icon(Icons.mic_none, color: Colors.black87),
+                icon: const Icon(
+                  Icons.mic_none,
+                  color: Colors.black87,
+                  size: 28,
+                ),
               ),
+              // 将织友按钮移动到左侧，使其常驻且不占用发送按钮位置
+              IconButton(
+                onPressed: widget.onZhiyouPressed,
+                icon: const Icon(
+                  Icons.auto_awesome,
+                  color: Color(0xFF0099FF),
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 4),
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: const Color(0xFFE8E8E8)),
+                    color: const Color(0xFFF7F8FA),
+                    borderRadius: BorderRadius.circular(24),
                   ),
                   child: TextField(
                     controller: _controller,
-                    onSubmitted: (_) => _send(),
+                    maxLines: 5,
+                    minLines: 1,
+                    keyboardType: TextInputType.multiline,
                     onChanged: (text) {
                       if (widget.conv.isGroup && text.endsWith('@')) {
                         setState(() => _showMentionPicker = true);
@@ -84,40 +201,63 @@ class _InputBarState extends State<InputBar> {
                       }
                     },
                     decoration: const InputDecoration(
-                      hintText: '写消息...',
+                      hintText: '',
                       border: InputBorder.none,
                       isDense: true,
-                      contentPadding: EdgeInsets.symmetric(vertical: 12),
+                      contentPadding: EdgeInsets.symmetric(vertical: 10),
                     ),
                   ),
                 ),
               ),
-              Tooltip(
-                message: '织友',
-                child: IconButton(
-                  onPressed: widget.onZhiyouPressed,
-                  icon: const Icon(
-                    Icons.auto_awesome,
-                    color: Color(0xFF0099FF),
-                  ),
-                ),
-              ),
+              const SizedBox(width: 4),
               IconButton(
                 onPressed: () {},
                 icon: const Icon(
                   Icons.emoji_emotions_outlined,
                   color: Colors.black87,
-                ),
-              ),
-              IconButton(
-                onPressed: () => setState(() => _showActions = !_showActions),
-                icon: Icon(
-                  _showActions
-                      ? Icons.cancel_outlined
-                      : Icons.add_circle_outline,
-                  color: const Color(0xFF0099FF),
                   size: 28,
                 ),
+              ),
+              // 使用 ValueListenableBuilder 确保切换绝对即时
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _controller,
+                builder: (context, value, child) {
+                  final hasText = value.text.isNotEmpty;
+                  if (hasText) {
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 4, right: 4),
+                      child: ElevatedButton(
+                        onPressed: _send,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF009BFF),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          minimumSize: const Size(60, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                        child: const Text(
+                          '发送',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    );
+                  } else {
+                    return IconButton(
+                      onPressed: () =>
+                          setState(() => _showActions = !_showActions),
+                      icon: Icon(
+                        _showActions
+                            ? Icons.cancel_outlined
+                            : Icons.add_circle_outline,
+                        color: Colors.black87,
+                        size: 28,
+                      ),
+                    );
+                  }
+                },
               ),
             ],
           ),
@@ -144,6 +284,168 @@ class _InputBarState extends State<InputBar> {
               : null,
         ),
       ],
+    );
+  }
+
+  Widget _buildActionExpansion() {
+    final action = widget.activeAction!;
+    final draft = widget.draft;
+    final boundaryQuestion = widget.boundaryQuestion;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 16, 12, 20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9FAFC),
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(28),
+          topRight: Radius.circular(28),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 头部
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(4),
+                child: const Icon(
+                  Icons.auto_awesome,
+                  color: Color(0xFF6B62FF),
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 8),
+              _FloatingText(
+                text: draft != null ? '已填入' : action.plan.question,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  color: draft != null
+                      ? const Color(0xFF6B62FF)
+                      : const Color(0xFF7F7F7F),
+                ),
+              ),
+              const Spacer(),
+              if (draft == null)
+                TextButton(
+                  key: const ValueKey('action_dock_skip'),
+                  onPressed: widget.onCloseAction,
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF999999),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    minimumSize: const Size(0, 32),
+                  ),
+                  child: const Text('暂不回复', style: TextStyle(fontSize: 14)),
+                ),
+              IconButton(
+                onPressed: widget.onCloseAction,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: const Icon(
+                  Icons.close,
+                  size: 20,
+                  color: Color(0xFF999999),
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+
+          if (draft == null) ...[
+            const SizedBox(height: 16),
+            if (boundaryQuestion == null)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: action.plan.options.map((opt) {
+                  return _buildOptionChip(opt.label, () {
+                    if (widget.onSelectOption != null) {
+                      widget.onSelectOption!(opt);
+                    }
+                  });
+                }).toList(),
+              )
+            else ...[
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  boundaryQuestion.boundaryQuestion ?? '',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF888888),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: boundaryQuestion.boundaryOptions.map((opt) {
+                  return _buildOptionChip(opt.label, () {
+                    if (widget.onSelectBoundaryOption != null) {
+                      widget.onSelectBoundaryOption!(opt);
+                    }
+                  });
+                }).toList(),
+              ),
+            ],
+          ] else ...[
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _buildOptionChip(
+                  '更自然',
+                  () => widget.onAdjustDraft?.call(DraftAdjustment.natural),
+                ),
+                _buildOptionChip(
+                  '更克制',
+                  () => widget.onAdjustDraft?.call(DraftAdjustment.restrained),
+                ),
+                _buildOptionChip(
+                  '稍微靠近',
+                  () => widget.onAdjustDraft?.call(DraftAdjustment.closer),
+                ),
+                _buildOptionChip(
+                  '发送',
+                  _send,
+                  key: const ValueKey('action_dock_send'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOptionChip(String label, VoidCallback onTap, {Key? key}) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: const Color(0xFFF2F2F2)),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: Color(0xFF333333)),
+        ),
+      ),
     );
   }
 
@@ -189,6 +491,67 @@ class _InputBarState extends State<InputBar> {
         const SizedBox(height: 5),
         Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey)),
       ],
+    );
+  }
+}
+
+class _FloatingText extends StatefulWidget {
+  final String text;
+  final TextStyle style;
+
+  const _FloatingText({required this.text, required this.style});
+
+  @override
+  State<_FloatingText> createState() => _FloatingTextState();
+}
+
+class _FloatingTextState extends State<_FloatingText>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _fadeAnimation;
+  late Animation<Offset> _slideAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    );
+    _setupAnimations();
+    _controller.forward();
+  }
+
+  void _setupAnimations() {
+    _fadeAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.5),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+  }
+
+  @override
+  void didUpdateWidget(_FloatingText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) {
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fadeAnimation,
+      child: SlideTransition(
+        position: _slideAnimation,
+        child: Text(widget.text, style: widget.style),
+      ),
     );
   }
 }

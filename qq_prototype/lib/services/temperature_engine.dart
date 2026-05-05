@@ -48,6 +48,7 @@ class TemperatureEngine {
           importantMem += 6;
           reasons.add('记录了${meta.name}生日');
         case MemoryType.topic:
+        case MemoryType.preference:
           sharedTopic += 5;
           reasons.add('你们最近聊过${mem.title}');
         case MemoryType.status:

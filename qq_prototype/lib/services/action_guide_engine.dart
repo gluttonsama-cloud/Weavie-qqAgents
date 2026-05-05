@@ -2,15 +2,23 @@ import '../models/action_guide.dart';
 
 class ActionGuideEngine {
   ActionGuidePlan buildPlan({
-    required String friendId,
-    required ActionScenario scenario,
+    String? friendId,
+    ActionScenario? scenario,
+    ActionGuideContext? context,
   }) {
-    return switch (scenario) {
-      ActionScenario.birthdayCare => _birthdayPlan(friendId),
-      ActionScenario.reconnect => _reconnectPlan(friendId),
-      ActionScenario.lightCare => _lightCarePlan(friendId),
-      ActionScenario.projectSync => _projectSyncPlan(friendId),
-      ActionScenario.conflictSoften => _conflictPlan(friendId),
+    final resolvedContext =
+        context ??
+        ActionGuideContext(
+          friendId: friendId ?? '_',
+          friendName: _fallbackFriendName(friendId ?? '_'),
+          scenario: scenario!,
+        );
+    return switch (resolvedContext.scenario) {
+      ActionScenario.birthdayCare => _birthdayPlan(resolvedContext),
+      ActionScenario.reconnect => _reconnectPlan(resolvedContext),
+      ActionScenario.lightCare => _lightCarePlan(resolvedContext),
+      ActionScenario.projectSync => _projectSyncPlan(resolvedContext),
+      ActionScenario.conflictSoften => _conflictPlan(resolvedContext),
     };
   }
 
@@ -64,11 +72,13 @@ class ActionGuideEngine {
       DraftAdjustment.natural => '更自然',
       DraftAdjustment.restrained => '更克制',
       DraftAdjustment.closer => '稍微靠近',
+      DraftAdjustment.shorter => '更短',
     };
     final text = switch (adjustment) {
       DraftAdjustment.natural => '${draft.text} 哈哈，别太勉强自己。',
       DraftAdjustment.restrained => '${draft.text} 不用急着回，看到就好。',
       DraftAdjustment.closer => '${draft.text} 我在这边，想聊的时候可以找我。',
+      DraftAdjustment.shorter => _makeShorter(draft.text),
     };
 
     return GeneratedMessage(
@@ -79,42 +89,65 @@ class ActionGuideEngine {
     );
   }
 
-  ActionGuidePlan _birthdayPlan(String friendId) => ActionGuidePlan(
-    id: 'plan_birthday_$friendId',
-    friendId: friendId,
+  String _makeShorter(String text) {
+    if (text.contains('！')) {
+      return '${text.split('！').first}！';
+    }
+    if (text.contains('。')) {
+      return '${text.split('。').first}。';
+    }
+    if (text.length > 10) {
+      return '${text.substring(0, 10)}...';
+    }
+    return text;
+  }
+
+  ActionGuidePlan _birthdayPlan(ActionGuideContext context) => ActionGuidePlan(
+    id: 'plan_birthday_${context.friendId}',
+    friendId: context.friendId,
     scenario: ActionScenario.birthdayCare,
     title: '生日关心',
-    context: '今天是小陈生日。他最近还在赶比赛，适合发一条轻松祝福。',
+    question: '想怎么祝福${context.friendName}？',
+    context: _contextText(
+      context,
+      fallback: '${context.friendName}提到了生日，适合发一条轻松祝福。',
+    ),
     options: [
       ActionOption(id: 'casual', label: '轻松一点'),
       ActionOption(id: 'heartfelt', label: '走心一点'),
       ActionOption(id: 'with_meme', label: '带上比赛梗'),
       ActionOption(id: 'emoji', label: '发个表情包'),
-      ActionOption(id: 'skip', label: '先不打扰', depth: ActionOptionDepth.passive),
     ],
   );
 
-  ActionGuidePlan _reconnectPlan(String friendId) => ActionGuidePlan(
-    id: 'plan_reconnect_$friendId',
-    friendId: friendId,
+  ActionGuidePlan _reconnectPlan(ActionGuideContext context) => ActionGuidePlan(
+    id: 'plan_reconnect_${context.friendId}',
+    friendId: context.friendId,
     scenario: ActionScenario.reconnect,
     title: '久未联系破冰',
-    context: '阿杰已经一段时间没联系了，可以顺着上次话题轻轻开个头。',
+    question: '想怎么重新开口？',
+    context: _contextText(
+      context,
+      fallback: '${context.friendName}已经一段时间没联系了，可以轻轻开个头。',
+    ),
     options: [
       ActionOption(id: 'follow_topic', label: '顺着上次话题'),
       ActionOption(id: 'emoji', label: '发个轻松表情'),
       ActionOption(id: 'ask_status', label: '问问近况'),
       ActionOption(id: 'share', label: '分享一个内容'),
-      ActionOption(id: 'skip', label: '先放一放', depth: ActionOptionDepth.passive),
     ],
   );
 
-  ActionGuidePlan _lightCarePlan(String friendId) => ActionGuidePlan(
-    id: 'plan_lightcare_$friendId',
-    friendId: friendId,
+  ActionGuidePlan _lightCarePlan(ActionGuideContext context) => ActionGuidePlan(
+    id: 'plan_lightcare_${context.friendId}',
+    friendId: context.friendId,
     scenario: ActionScenario.lightCare,
     title: '轻关心',
-    context: '小雨刚发了动态：“今天真的累到不想说话。”你们最近互动变多，适合轻关心。',
+    question: '想怎么关心一下？',
+    context: _contextText(
+      context,
+      fallback: '${context.friendName}看起来有点累，适合轻轻关心。',
+    ),
     options: [
       ActionOption(id: 'gentle', label: '轻轻关心'),
       ActionOption(id: 'follow_emotion', label: '顺着情绪回应'),
@@ -124,36 +157,48 @@ class ActionGuideEngine {
         label: '约个轻松活动',
         depth: ActionOptionDepth.boundary,
       ),
-      ActionOption(id: 'skip', label: '先不打扰', depth: ActionOptionDepth.passive),
     ],
   );
 
-  ActionGuidePlan _projectSyncPlan(String friendId) => ActionGuidePlan(
-    id: 'plan_projectsync_$friendId',
-    friendId: friendId,
-    scenario: ActionScenario.projectSync,
-    title: '项目同步',
-    context: '小林提到 PPT 初稿周五前需要同步，可以低压力推进一下。',
-    options: [
-      ActionOption(id: 'casual_ask', label: '轻松问进度'),
-      ActionOption(id: 'formal_sync', label: '正式同步安排'),
-      ActionOption(id: 'gentle_push', label: '温和催一下'),
-      ActionOption(id: 'todo', label: '整理成待办'),
-      ActionOption(id: 'schedule', label: '约个时间对齐'),
-    ],
-  );
+  ActionGuidePlan _projectSyncPlan(ActionGuideContext context) =>
+      ActionGuidePlan(
+        id: 'plan_projectsync_${context.friendId}',
+        friendId: context.friendId,
+        scenario: ActionScenario.projectSync,
+        title: '项目同步',
+        question: '想怎么整理进展？',
+        context: _contextText(
+          context,
+          fallback: '${context.friendName}提到项目事项，可以低压力推进一下。',
+        ),
+        options: [
+          ActionOption(id: 'casual_ask', label: '轻松问进度'),
+          ActionOption(id: 'formal_sync', label: '正式同步安排'),
+          ActionOption(id: 'gentle_push', label: '温和催一下'),
+          ActionOption(id: 'todo', label: '整理成待办'),
+          ActionOption(id: 'schedule', label: '约个时间对齐'),
+        ],
+      );
 
-  ActionGuidePlan _conflictPlan(String friendId) => ActionGuidePlan(
-    id: 'plan_conflict_$friendId',
-    friendId: friendId,
+  ActionGuidePlan _conflictPlan(ActionGuideContext context) => ActionGuidePlan(
+    id: 'plan_conflict_${context.friendId}',
+    friendId: context.friendId,
     scenario: ActionScenario.conflictSoften,
     title: '缓和误会',
-    context: '你们刚刚的聊天有一点误会，适合先缓和语气。',
+    question: '想怎么缓和一下？',
+    context: _contextText(context, fallback: '你们刚刚的聊天有一点误会，适合先缓和语气。'),
     options: [
-      ActionOption(id: 'explain', label: '解释一下', depth: ActionOptionDepth.boundary),
-      ActionOption(id: 'apologize', label: '先道歉', depth: ActionOptionDepth.boundary),
+      ActionOption(
+        id: 'explain',
+        label: '解释一下',
+        depth: ActionOptionDepth.boundary,
+      ),
+      ActionOption(
+        id: 'apologize',
+        label: '先道歉',
+        depth: ActionOptionDepth.boundary,
+      ),
       ActionOption(id: 'soften', label: '缓和气氛'),
-      ActionOption(id: 'skip', label: '暂时不回', depth: ActionOptionDepth.passive),
     ],
   );
 
@@ -161,6 +206,23 @@ class ActionGuideEngine {
     final plan = buildPlan(friendId: '_', scenario: scenario);
     return plan.options.firstWhere((option) => option.id == optionId);
   }
+
+  String _contextText(ActionGuideContext context, {required String fallback}) {
+    final signals = context.signals.where((signal) => signal.trim().isNotEmpty);
+    if (signals.isEmpty) return fallback;
+    final tone = context.relationshipTone.isEmpty
+        ? ''
+        : '关系理解：${context.relationshipTone}。';
+    return '${signals.join('；')}。$tone';
+  }
+
+  String _fallbackFriendName(String friendId) => switch (friendId) {
+    'c1' => '小陈',
+    'c2' => '小雨',
+    'c3' => '小林',
+    'c4' => '阿杰',
+    _ => '对方',
+  };
 
   static const _templates = {
     'birthdayCare_casual': '生日快乐！今天先别想太多，好好休息一下。',
@@ -239,7 +301,8 @@ class ActionGuideEngine {
     return options
         .firstWhere(
           (option) => option.id == boundaryOptionId,
-          orElse: () => ActionOption(id: boundaryOptionId, label: boundaryOptionId),
+          orElse: () =>
+              ActionOption(id: boundaryOptionId, label: boundaryOptionId),
         )
         .label;
   }

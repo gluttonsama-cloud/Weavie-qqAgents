@@ -24,11 +24,14 @@ class ChatBubble extends StatelessWidget {
       );
     }
 
+    final bool isGroup = conv.isGroup;
+    final String displayName = msg.isMe ? '我' : (msg.senderName ?? '朋友');
+    
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.zero, // 移除间距，由外部控制，方便高亮对齐
       child: Row(
         mainAxisAlignment: msg.isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start, // 整体顶端对齐
         children: [
           if (!msg.isMe)
             GestureDetector(
@@ -47,19 +50,53 @@ class ChatBubble extends StatelessWidget {
             child: Column(
               crossAxisAlignment: msg.isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
               children: [
-                if (!msg.isMe && conv.isGroup && msg.senderName != null)
+                // 名字与头衔层：与头像顶端平齐
+                if (isGroup || !msg.isMe) 
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 4, left: 4),
-                    child: Text(msg.senderName!, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!msg.isMe && isGroup) ...[
+                          _tag('管理员', Colors.cyan),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(
+                          displayName,
+                          style: const TextStyle(fontSize: 11, color: Colors.grey),
+                        ),
+                        if (msg.isMe && isGroup) ...[
+                          const SizedBox(width: 4),
+                          _tag('群主', Colors.orange),
+                        ],
+                      ],
+                    ),
                   ),
+                // 气泡层：自然位于名字下方，从而比头像低
                 GestureDetector(
                   onLongPress: () => _showMessageMenu(context, msg),
-                  child: CustomPaint(
-                    painter: BubblePainter(color: msg.isMe ? const Color(0xFF009BFF) : Colors.white, isMe: msg.isMe),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      child: _buildMessageText(msg),
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      CustomPaint(
+                        painter: BubblePainter(
+                          color: msg.isMe ? const Color(0xFF009BFF) : Colors.white, 
+                          isMe: msg.isMe
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          child: _buildMessageText(msg),
+                        ),
+                      ),
+                      if (msg.isMe)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 2, right: 4),
+                          child: Text(
+                            '已读',
+                            style: TextStyle(fontSize: 10, color: Color(0xFFBBBBBB)),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],
@@ -102,6 +139,21 @@ class ChatBubble extends StatelessWidget {
             ListTile(leading: const Icon(Icons.auto_awesome_outlined), title: const Text('织入记忆'), onTap: () => Navigator.pop(context)),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _tag(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withValues(alpha: 0.5), width: 0.5),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.bold),
       ),
     );
   }

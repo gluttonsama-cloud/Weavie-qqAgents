@@ -5,7 +5,7 @@ import 'package:qq_prototype/screens/chat_page.dart';
 import 'package:qq_prototype/state/app_state.dart';
 
 void main() {
-  testWidgets('聊天记录链路：消息旁记一下进入轻确认卡', (tester) async {
+  testWidgets('聊天记录链路：消息旁记一下打开悬浮记忆卡组', (tester) async {
     await tester.pumpWidget(
       ChangeNotifierProvider<AppState>(
         create: (_) => AppState(),
@@ -18,22 +18,217 @@ void main() {
 
     expect(state.memoriesForFriend('c1'), isEmpty);
     expect(find.text('记一下'), findsOneWidget);
-    expect(find.textContaining('要不要回一句生日祝福？'), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
 
     await tester.tap(find.text('记一下'));
     await tester.pumpAndSettle();
 
-    expect(find.text('织友会把这件事记到你的私有星图里'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('重要日子'), findsOneWidget);
+    expect(find.text('1 / 2'), findsOneWidget);
     expect(find.text('小陈生日将近'), findsOneWidget);
-    expect(find.text('最近还在赶 AIGC 比赛'), findsOneWidget);
-    expect(find.text('编辑'), findsOneWidget);
-    expect(find.text('确认记下'), findsOneWidget);
+    expect(find.text('生日当天可提醒你轻松祝福。'), findsOneWidget);
+    expect(find.text('来自与小陈的聊天'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('memory_view_source_current')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('memory_ignore_current')), findsOneWidget);
+    expect(find.byKey(const ValueKey('memory_edit_current')), findsOneWidget);
+    expect(find.byKey(const ValueKey('memory_save_current')), findsOneWidget);
+  });
 
-    await tester.tap(find.text('确认记下'));
+  testWidgets('聊天记录卡组：记入当前卡后切到下一张且只保存一条', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c1')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    final state = tester.element(find.byType(ChatPage)).read<AppState>();
+
+    await tester.tap(find.text('记一下'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('memory_save_current')));
     await tester.pumpAndSettle();
 
-    expect(find.text('已记到你的私有星图'), findsOneWidget);
-    expect(state.memoriesForFriend('c1'), isNotEmpty);
+    expect(state.memoriesForFriend('c1'), hasLength(1));
+    expect(state.memoriesForFriend('c1').single.title, '小陈生日将近');
+    expect(find.text('近期事项'), findsOneWidget);
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.text('小陈最近在赶 AIGC 比赛'), findsOneWidget);
+  });
+
+  testWidgets('聊天记录卡组：修改态使用自然句 token 和时间提醒 chips', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c1')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('记一下'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('memory_edit_current')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('记忆标题'), findsNothing);
+    expect(find.text('补充说明'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('memory_friend_token')),
+        matching: find.text('小陈'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('memory_event_token')),
+        matching: find.text('生日'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('下周三'), findsWidgets);
+    expect(find.text('生日当天'), findsOneWidget);
+    expect(find.text('不设时间'), findsOneWidget);
+    expect(find.text('选日期'), findsOneWidget);
+    expect(find.text('当天提醒'), findsOneWidget);
+    expect(find.text('提前一天'), findsOneWidget);
+    expect(find.text('仅记录'), findsOneWidget);
+    expect(find.text('保存并记入'), findsOneWidget);
+
+    await tester.tap(find.text('不设时间'));
+    await tester.pumpAndSettle();
+
+    final timeToken = find.byKey(const ValueKey('memory_time_token'));
+    expect(timeToken, findsOneWidget);
+    expect(
+      find.descendant(of: timeToken, matching: find.text('不设时间')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('聊天记录卡组：第二张近期事项编辑态展示关系和事项 token', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c1')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('记一下'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('memory_save_current')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('memory_edit_current')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('memory_friend_token')),
+        matching: find.text('小陈'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('memory_topic_token')),
+        matching: find.text('AIGC 比赛'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('仅记录'), findsOneWidget);
+    expect(find.text('选日期'), findsNothing);
+  });
+
+  testWidgets('聊天记录卡组：查看原文会高亮触发消息', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c1')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('记一下'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('memory_view_source_current')));
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('highlighted_source_message')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('highlighted_source_message')),
+        matching: find.textContaining('下周三我生日'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('聊天记录卡组：第二张卡查看原文仍定位到证据消息', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c1')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('记一下'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('memory_save_current')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('memory_view_source_current')));
+    await tester.pump();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('highlighted_source_message')),
+        matching: find.textContaining('下周三我生日'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('聊天记录卡组：卡片全部处理后清除原文高亮', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c1')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('记一下'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('memory_view_source_current')));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('highlighted_source_message')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('memory_ignore_current')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('memory_ignore_current')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('highlighted_source_message')),
+      findsNothing,
+    );
   });
 
   testWidgets('聊天 AI 建议链路：织友按钮打开 Action Dock，不自动记录', (tester) async {
@@ -50,21 +245,46 @@ void main() {
     await tester.tap(find.byIcon(Icons.auto_awesome));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('要不要回一句生日祝福？'), findsOneWidget);
-    expect(find.text('A 轻松一点'), findsOneWidget);
-    expect(find.text('B 走心一点'), findsOneWidget);
-    expect(find.text('C 带上比赛梗'), findsOneWidget);
-    expect(find.text('D 先不打扰'), findsOneWidget);
+    expect(find.text('想怎么祝福小陈？'), findsOneWidget);
+    expect(find.text('轻松一点'), findsOneWidget);
+    expect(find.text('走心一点'), findsOneWidget);
+    expect(find.text('带上比赛梗'), findsOneWidget);
+    expect(find.text('发个表情包'), findsOneWidget);
+    expect(find.text('暂不回复'), findsOneWidget);
     expect(state.memoriesForFriend('c1'), isEmpty);
 
-    await tester.tap(find.text('C 带上比赛梗'));
+    await tester.tap(find.text('带上比赛梗'));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
 
-    expect(find.textContaining('比赛和 ddl'), findsOneWidget);
+    final input = tester.widget<EditableText>(find.byType(EditableText));
+    expect(input.controller.text, contains('比赛'));
     expect(find.text('更自然'), findsOneWidget);
     expect(find.text('更克制'), findsOneWidget);
     expect(find.text('稍微靠近'), findsOneWidget);
-    expect(find.text('发送'), findsOneWidget);
+    expect(find.byKey(const ValueKey('action_dock_send')), findsOneWidget);
+    expect(state.memoriesForFriend('c1'), isEmpty);
+  });
+
+  testWidgets('聊天 AI 建议链路：暂不回复关闭 dock 不生成草稿', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c1')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    final state = tester.element(find.byType(ChatPage)).read<AppState>();
+
+    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('action_dock_skip')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('想怎么祝福小陈？'), findsNothing);
+    final input = tester.widget<EditableText>(find.byType(EditableText));
+    expect(input.controller.text, isEmpty);
     expect(state.memoriesForFriend('c1'), isEmpty);
   });
 
@@ -84,6 +304,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('暂时没有合适的建议'), findsOneWidget);
-    expect(find.textContaining('要不要回一句生日祝福？'), findsNothing);
+    expect(find.text('想怎么祝福小陈？'), findsNothing);
   });
 }

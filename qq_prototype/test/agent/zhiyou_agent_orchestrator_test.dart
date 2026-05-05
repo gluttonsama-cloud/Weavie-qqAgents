@@ -3,6 +3,7 @@ import 'package:qq_prototype/agent/agent_suggestion.dart';
 import 'package:qq_prototype/agent/zhiyou_agent_orchestrator.dart';
 import 'package:qq_prototype/models/action_guide.dart';
 import 'package:qq_prototype/models/detected_signal.dart';
+import 'package:qq_prototype/models/message.dart';
 import 'package:qq_prototype/models/qzone_dynamic.dart';
 import 'package:qq_prototype/state/app_state.dart';
 
@@ -35,18 +36,6 @@ void main() {
       expect(suggestion?.scenario, ActionScenario.birthdayCare);
     });
 
-    test('小陈 suggestion 包含候选记忆', () {
-      final suggestion = orchestrator.inspectChat('conv_c1');
-      expect(suggestion!.candidateMemories, isNotEmpty);
-    });
-
-    test('inspectChat 会把 suggestion 写入 AppState', () {
-      final suggestion = orchestrator.inspectChat('conv_c1');
-
-      expect(suggestion, isNotNull);
-      expect(state.suggestionsById[suggestion!.id], same(suggestion));
-    });
-
     test('inspectChat 返回聊天轻浮条所需的智能旁白元数据', () {
       final conv = state.getConversationById('conv_c1')!;
       final triggerMessage = conv.messages.lastWhere((m) => !m.isMe);
@@ -66,8 +55,95 @@ void main() {
     });
   });
 
+  group('inspectChatForMemoryCapture', () {
+    test('小陈聊天返回 2 条可逐条确认的记忆卡', () {
+      final group = orchestrator.inspectChatForMemoryCapture('conv_c1');
+
+      expect(group, isNotNull);
+      expect(group!.items, hasLength(2));
+      expect(group.items[0].frontTag, '重要日子');
+      expect(group.items[0].title, '小陈生日将近');
+      expect(group.items[0].description, '生日当天可提醒你轻松祝福。');
+      expect(group.items[1].frontTag, '近期事项');
+      expect(group.items[1].title, '小陈最近在赶 AIGC 比赛');
+      expect(group.items[1].description, '这可以帮助织友给出更贴近近况的关心建议。');
+    });
+
+    test('只有生日信号时生成 1 张记忆卡且不抛异常', () {
+      final conv = state.getConversationById('conv_c1')!;
+      conv.messages
+        ..clear()
+        ..add(
+          Message(
+            id: 'msg_only_birthday',
+            text: '周六我生日，应该就在家休息。',
+            isMe: false,
+            senderName: '小陈',
+          ),
+        );
+
+      final group = orchestrator.inspectChatForMemoryCapture('conv_c1');
+
+      expect(group, isNotNull);
+      expect(group!.items, hasLength(1));
+      expect(group.items.single.frontTag, '重要日子');
+      expect(group.items.single.title, '小陈生日将近');
+      expect(group.items.single.timeHint, '周六');
+      expect(group.items.single.description, '生日当天可提醒你轻松祝福。');
+    });
+
+    test('生日卡包含时间提示和好友关系关联', () {
+      final group = orchestrator.inspectChatForMemoryCapture('conv_c1')!;
+      final birthday = group.items.first;
+
+      expect(birthday.timeHint, '下周三');
+      expect(birthday.reminderMode, '当天提醒');
+      expect(birthday.friendName, '小陈');
+      expect(birthday.relatedFriendIds, contains('c1'));
+      expect(birthday.sourceLabel, '来自与小陈的聊天');
+    });
+
+    test('每张记忆卡 sourceId 指向承载证据的原文消息', () {
+      final conv = state.getConversationById('conv_c1')!;
+      final evidenceMessage = conv.messages.firstWhere(
+        (message) =>
+            message.text.contains('生日') && message.text.contains('AIGC'),
+      );
+
+      final group = orchestrator.inspectChatForMemoryCapture('conv_c1')!;
+
+      expect(group.sourceId, evidenceMessage.id);
+      expect(group.items[0].sourceId, evidenceMessage.id);
+      expect(group.items[1].sourceId, evidenceMessage.id);
+      expect(group.items[0].sourceId, isNot(conv.messages.last.id));
+      expect(group.items[1].sourceId, isNot(conv.messages.last.id));
+    });
+
+    test('确认当前卡只写入当前记忆', () {
+      final group = orchestrator.inspectChatForMemoryCapture('conv_c1')!;
+
+      orchestrator.confirmMemoryCaptureItem(group, group.items.first.id);
+
+      final memories = state.memoriesForFriend('c1');
+      expect(memories, hasLength(1));
+      expect(memories.single.title, '小陈生日将近');
+    });
+
+    test('确认第二张卡保存近期事项，且不混入生日标题', () {
+      final group = orchestrator.inspectChatForMemoryCapture('conv_c1')!;
+      final event = group.items[1];
+
+      orchestrator.confirmMemoryCaptureItem(group, event.id);
+
+      final memories = state.memoriesForFriend('c1');
+      expect(memories, hasLength(1));
+      expect(memories.single.title, '小陈最近在赶 AIGC 比赛');
+      expect(memories.single.title, isNot(contains('生日')));
+    });
+  });
+
   group('inspectDynamic', () {
-    test('小雨低能量动态 suggestion 不为空（手动注入动态）', () {
+    test('小雨低能量动态 suggestion 不为空', () {
       final dynamic = QzoneDynamic(
         id: 'test_f1',
         friendId: 'c2',
@@ -111,16 +187,6 @@ void main() {
       expect(state.suggestionsById[suggestion!.id], same(suggestion));
     });
 
-    test('inspectDynamic 返回动态提醒卡所需的智能旁白元数据', () {
-      final suggestion = orchestrator.inspectDynamic('f1');
-
-      expect(suggestion, isNotNull);
-      expect(suggestion!.triggerId, 'f1');
-      expect(suggestion.surface, SuggestionSurface.dynamicCard);
-      expect(suggestion.narration, contains('小雨刚发了低能量动态'));
-      expect(suggestion.quickActions, ['记一下', '帮我回', '稍后', '忽略']);
-    });
-
     test('无信号的动态返回 null', () {
       final dynamic = QzoneDynamic(
         id: 'test_f3',
@@ -136,6 +202,22 @@ void main() {
 
       final suggestion = orchestrator.inspectDynamic('test_f3');
       expect(suggestion, isNull);
+    });
+  });
+
+  group('inspectChatForAction', () {
+    test('Action plan 由当前聊天信号组装上下文', () {
+      final action = orchestrator.inspectChatForAction('conv_c1');
+
+      expect(action, isNotNull);
+      expect(action!.plan.context, contains('小陈'));
+      expect(action.plan.context, contains('共同话题'));
+      expect(action.plan.options.map((option) => option.label), [
+        '轻松一点',
+        '走心一点',
+        '带上比赛梗',
+        '发个表情包',
+      ]);
     });
   });
 

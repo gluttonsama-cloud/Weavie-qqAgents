@@ -8,7 +8,23 @@ enum ActionScenario {
 
 enum ActionOptionDepth { direct, boundary, passive }
 
-enum DraftAdjustment { natural, restrained, closer }
+enum DraftAdjustment { natural, restrained, closer, shorter }
+
+class ActionGuideContext {
+  final String friendId;
+  final String friendName;
+  final ActionScenario scenario;
+  final List<String> signals;
+  final String relationshipTone;
+
+  const ActionGuideContext({
+    required this.friendId,
+    required this.friendName,
+    required this.scenario,
+    this.signals = const [],
+    this.relationshipTone = '',
+  });
+}
 
 class ActionOption {
   final String id;
@@ -29,6 +45,7 @@ class ActionGuidePlan {
   final String friendId;
   final ActionScenario scenario;
   final String title;
+  final String question;
   final String context;
   final List<ActionOption> options;
 
@@ -37,6 +54,7 @@ class ActionGuidePlan {
     required this.friendId,
     required this.scenario,
     required this.title,
+    required this.question,
     required this.context,
     required this.options,
   });

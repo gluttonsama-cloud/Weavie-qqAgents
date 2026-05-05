@@ -12,9 +12,6 @@ import 'agent_suggestion.dart';
 import 'explanation_builder.dart';
 import 'memory_capture_suggestion.dart';
 
-/// 织友 Agent 的统一编排入口。
-///
-/// 页面只能调用本类暴露的能力，避免直接串联检测、温度、引导等底层服务。
 class ZhiyouAgentOrchestrator {
   final AppState _state;
   final SignalDetector _signalDetector;
@@ -145,26 +142,77 @@ class ZhiyouAgentOrchestrator {
     return suggestion;
   }
 
-  /// 消息旁「记一下」入口。只生成确认卡数据，不静默保存。
-  MemoryCaptureSuggestion? inspectChatForMemoryCapture(String conversationId) {
+  MemoryCaptureGroup? inspectChatForMemoryCapture(String conversationId) {
     final suggestion = inspectChat(conversationId);
-    if (suggestion == null || suggestion.candidateMemories.isEmpty) {
-      return null;
-    }
+    final conv = _state.getConversationById(conversationId);
+    if (suggestion == null || conv?.contact == null) return null;
 
-    final firstMemory = suggestion.candidateMemories.first;
-    return MemoryCaptureSuggestion(
-      id: 'memcap_chat_$conversationId',
+    final items = _memoryItemsForSuggestion(
+      suggestion,
+      conv!.contact!.name,
+      conv,
+    );
+    if (items.isEmpty) return null;
+
+    return MemoryCaptureGroup(
+      groupId: 'memory_group_$conversationId',
+      sourceId: items.first.sourceId,
       friendId: suggestion.friendId,
-      source: suggestion.source,
-      triggerId: suggestion.triggerId,
-      title: _captureTitle(suggestion, firstMemory),
-      detail: _captureDetail(suggestion, firstMemory),
-      candidateMemories: suggestion.candidateMemories,
+      items: items,
     );
   }
 
-  /// 输入框旁「织友」入口。只生成 Action Dock 数据，不写入记忆。
+  MemoryCaptureGroup? inspectDynamicForMemoryCapture(String dynamicId) {
+    final suggestion = inspectDynamic(dynamicId);
+    final dynamic = _state.getDynamicById(dynamicId);
+    if (suggestion == null || dynamic == null) return null;
+
+    final items = _memoryItemsForSuggestion(
+      suggestion,
+      dynamic.friendName,
+      dynamic,
+    );
+    if (items.isEmpty) return null;
+
+    return MemoryCaptureGroup(
+      groupId: 'memory_group_dynamic_$dynamicId',
+      sourceId: items.first.sourceId,
+      friendId: suggestion.friendId,
+      items: items,
+    );
+  }
+
+  SocialMemory? confirmMemoryCaptureItem(
+    MemoryCaptureGroup group,
+    String itemId, {
+    String? title,
+    String? description,
+    String? timeHint,
+    String? reminderMode,
+  }) {
+    final item = group.items.where((candidate) => candidate.id == itemId);
+    if (item.isEmpty) return null;
+
+    final selected = item.first;
+    final memory = SocialMemory(
+      id: selected.candidateMemory.id,
+      friendId: selected.friendId,
+      type: selected.candidateMemory.type,
+      title: title ?? selected.title,
+      detail: description ?? selected.description,
+      sourceText: selected.candidateMemory.sourceText,
+      createdAt: selected.candidateMemory.createdAt,
+      affectsTemperature: selected.candidateMemory.affectsTemperature,
+      status: MemoryStatus.candidate,
+      visibility: selected.candidateMemory.visibility,
+    );
+
+    _state.weaveMemories([memory]);
+    return memory;
+  }
+
+  void ignoreMemoryCaptureItem(MemoryCaptureGroup group, String itemId) {}
+
   ActionSuggestion? inspectChatForAction(String conversationId) {
     final suggestion = inspectChat(conversationId);
     final scenario = suggestion?.scenario;
@@ -178,39 +226,27 @@ class ZhiyouAgentOrchestrator {
       scenario: scenario,
       narration: _buildActionNarration(scenario),
       plan: _actionGuideEngine.buildPlan(
-        friendId: suggestion.friendId,
-        scenario: scenario,
+        context: _actionContextForSuggestion(suggestion),
       ),
     );
   }
 
-  /// 确认记录：编辑只覆盖标题和补充，不改变来源、记忆类型或温度权重。
-  void confirmMemoryCapture(
-    MemoryCaptureSuggestion capture, {
-    String? title,
-    String? detail,
-  }) {
-    final memories = <SocialMemory>[];
+  ActionSuggestion? inspectDynamicForAction(String dynamicId) {
+    final suggestion = inspectDynamic(dynamicId);
+    final scenario = suggestion?.scenario;
+    if (suggestion == null || scenario == null) return null;
 
-    for (var i = 0; i < capture.candidateMemories.length; i++) {
-      final memory = capture.candidateMemories[i];
-      memories.add(
-        SocialMemory(
-          id: memory.id,
-          friendId: memory.friendId,
-          type: memory.type,
-          title: i == 0 ? (title ?? capture.title) : memory.title,
-          detail: i == 0 ? (detail ?? capture.detail) : memory.detail,
-          sourceText: memory.sourceText,
-          createdAt: memory.createdAt,
-          affectsTemperature: memory.affectsTemperature,
-          status: memory.status,
-          visibility: memory.visibility,
-        ),
-      );
-    }
-
-    _state.weaveMemories(memories);
+    return ActionSuggestion(
+      id: 'action_dynamic_$dynamicId',
+      friendId: suggestion.friendId,
+      source: suggestion.source,
+      triggerId: suggestion.triggerId,
+      scenario: scenario,
+      narration: _buildActionNarration(scenario),
+      plan: _actionGuideEngine.buildPlan(
+        context: _actionContextForSuggestion(suggestion),
+      ),
+    );
   }
 
   void weaveSuggestion(String suggestionId) {
@@ -251,6 +287,13 @@ class ZhiyouAgentOrchestrator {
     );
   }
 
+  GeneratedMessage adjustDraft(
+    GeneratedMessage draft,
+    DraftAdjustment adjustment,
+  ) {
+    return _actionGuideEngine.adjustDraft(draft, adjustment);
+  }
+
   RelationshipProfile getProfile(String friendId) {
     return _temperatureEngine.buildProfile(
       friendId: friendId,
@@ -265,19 +308,141 @@ class ZhiyouAgentOrchestrator {
     return conv.id;
   }
 
-  String _captureTitle(AgentSuggestion suggestion, SocialMemory memory) {
-    if (suggestion.scenario == ActionScenario.birthdayCare) {
-      return '小陈生日将近';
+  List<MemoryCaptureItem> _memoryItemsForSuggestion(
+    AgentSuggestion suggestion,
+    String friendName,
+    dynamic conversation,
+  ) {
+    final memories = _dedupeMemoryCards(suggestion.candidateMemories);
+    return memories.map((memory) {
+      return MemoryCaptureItem(
+        id: 'capture_${memory.id}',
+        frontTag: _frontTagForMemory(memory.type),
+        title: _captureTitle(memory, friendName),
+        description: _captureDescription(memory),
+        sourceLabel: suggestion.source == SignalSource.chat
+            ? '来自与$friendName的聊天'
+            : '来自$friendName的动态',
+        sourceId: _sourceIdForEvidence(
+          conversation,
+          memory.sourceText,
+          fallback: suggestion.triggerId,
+        ),
+        source: suggestion.source,
+        friendId: suggestion.friendId,
+        friendName: friendName,
+        timeHint: _timeHintForMemory(memory),
+        reminderMode: _reminderModeForMemory(memory),
+        relatedFriendIds: [suggestion.friendId],
+        candidateMemory: memory,
+      );
+    }).toList();
+  }
+
+  List<SocialMemory> _dedupeMemoryCards(List<SocialMemory> memories) {
+    final hasEvent = memories.any((memory) => memory.type == MemoryType.event);
+    if (!hasEvent) return memories;
+    return memories.where((memory) => memory.type != MemoryType.topic).toList();
+  }
+
+  ActionGuideContext _actionContextForSuggestion(AgentSuggestion suggestion) {
+    final contact = _state.getContactById(suggestion.friendId);
+    return ActionGuideContext(
+      friendId: suggestion.friendId,
+      friendName: contact?.name ?? '对方',
+      scenario: suggestion.scenario!,
+      signals: suggestion.signals.map((signal) => signal.summary).toList(),
+      relationshipTone: contact?.relationLabel ?? '',
+    );
+  }
+
+  String _captureTitle(SocialMemory memory, String friendName) {
+    if (memory.type == MemoryType.birthday) {
+      return '$friendName生日将近';
+    }
+    if (memory.type == MemoryType.dynamic || memory.type == MemoryType.status) {
+      return memory.title;
+    }
+    if (memory.type == MemoryType.event ||
+        memory.type == MemoryType.topic ||
+        memory.type == MemoryType.promise) {
+      final topic = _eventTopic(memory);
+      if (topic != null) return '$friendName最近在赶 $topic';
     }
     return memory.title;
   }
 
-  String _captureDetail(AgentSuggestion suggestion, SocialMemory memory) {
-    if (suggestion.scenario == ActionScenario.birthdayCare) {
-      return '最近还在赶 AIGC 比赛';
+  String _captureDescription(SocialMemory memory) {
+    if (memory.type == MemoryType.birthday) {
+      return '生日当天可提醒你轻松祝福。';
+    }
+    if (memory.type == MemoryType.dynamic || memory.type == MemoryType.status) {
+      return '这可以帮助织友给出更有分寸的轻关心建议。';
+    }
+    if (memory.type == MemoryType.event ||
+        memory.type == MemoryType.topic ||
+        memory.type == MemoryType.promise) {
+      return '这可以帮助织友给出更贴近近况的关心建议。';
     }
     return memory.detail;
   }
+
+  String? _timeHintForMemory(SocialMemory memory) {
+    if (memory.type != MemoryType.birthday) return null;
+    final source = '${memory.title} ${memory.detail} ${memory.sourceText}';
+    for (final value in [
+      '下周三',
+      '周六',
+      '周五',
+      '周四',
+      '周三',
+      '周二',
+      '周一',
+      '今天',
+      '明天',
+      '下周',
+    ]) {
+      if (source.contains(value)) return value;
+    }
+    return null;
+  }
+
+  String _reminderModeForMemory(SocialMemory memory) {
+    return memory.type == MemoryType.birthday ? '当天提醒' : '仅记录';
+  }
+
+  String? _eventTopic(SocialMemory memory) {
+    final source = '${memory.title} ${memory.detail} ${memory.sourceText}';
+    if (source.contains('AIGC')) return 'AIGC 比赛';
+    if (source.contains('比赛')) return '比赛';
+    if (source.contains('PPT')) return 'PPT 初稿';
+    return null;
+  }
+
+  String _sourceIdForEvidence(
+    dynamic conversation,
+    String evidence, {
+    required String fallback,
+  }) {
+    if (evidence.isEmpty) return fallback;
+    try {
+      for (final message in conversation.messages) {
+        if (message.text == evidence || message.text.contains(evidence)) {
+          return message.id;
+        }
+      }
+    } catch (_) {
+      return fallback;
+    }
+    return fallback;
+  }
+
+  String _frontTagForMemory(MemoryType type) => switch (type) {
+    MemoryType.birthday => '重要日子',
+    MemoryType.event || MemoryType.promise => '近期事项',
+    MemoryType.dynamic || MemoryType.status => '心情状态',
+    MemoryType.topic || MemoryType.preference => '兴趣特质',
+  };
 
   String _buildNarration({
     required SignalSource source,
@@ -346,24 +511,14 @@ class ZhiyouAgentOrchestrator {
   };
 
   ActionScenario? _resolveScenario(List<DetectedSignal> signals) {
-    for (final signal in signals) {
-      if (signal.suggestedScenario == ActionScenario.birthdayCare) {
-        return ActionScenario.birthdayCare;
-      }
-    }
-    for (final signal in signals) {
-      if (signal.suggestedScenario == ActionScenario.lightCare) {
-        return ActionScenario.lightCare;
-      }
-    }
-    for (final signal in signals) {
-      if (signal.suggestedScenario == ActionScenario.reconnect) {
-        return ActionScenario.reconnect;
-      }
-    }
-    for (final signal in signals) {
-      if (signal.suggestedScenario == ActionScenario.projectSync) {
-        return ActionScenario.projectSync;
+    for (final scenario in [
+      ActionScenario.birthdayCare,
+      ActionScenario.lightCare,
+      ActionScenario.reconnect,
+      ActionScenario.projectSync,
+    ]) {
+      for (final signal in signals) {
+        if (signal.suggestedScenario == scenario) return scenario;
       }
     }
     return signals.firstOrNull?.suggestedScenario;

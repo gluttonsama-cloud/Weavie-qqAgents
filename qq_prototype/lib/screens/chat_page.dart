@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -11,8 +12,10 @@ import '../models/conversation.dart';
 import '../state/app_state.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/input_bar.dart';
+import '../widgets/zhiyou_memory_card_stack.dart';
+import 'chat_settings_page.dart';
 import 'group_info_page.dart';
-import 'profile_page.dart';
+
 
 class ChatPage extends StatefulWidget {
   final String conversationId;
@@ -27,7 +30,13 @@ class _ChatPageState extends State<ChatPage> {
   final _scrollController = ScrollController();
   late final ZhiyouAgentOrchestrator _orchestrator;
 
-  MemoryCaptureSuggestion? _memoryCapture;
+  MemoryCaptureGroup? _availableMemoryGroup;
+  MemoryCaptureGroup? _activeMemoryGroup;
+  int _memoryCardIndex = 0;
+  int _savedMemoryCount = 0;
+  String? _highlightedSourceMessageId;
+  int? _highlightedSourceIndex;
+  Timer? _highlightTimer;
   ActionSuggestion? _actionSuggestion;
   ActionSelectionResult? _boundaryQuestion;
   GeneratedMessage? _draft;
@@ -48,13 +57,14 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
+    _highlightTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
 
   void _refreshMemoryCapture() {
     setState(() {
-      _memoryCapture = _orchestrator.inspectChatForMemoryCapture(
+      _availableMemoryGroup = _orchestrator.inspectChatForMemoryCapture(
         widget.conversationId,
       );
     });
@@ -74,6 +84,129 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  void _openMemoryCards() {
+    final group = _availableMemoryGroup;
+    if (group == null) return;
+    setState(() {
+      _activeMemoryGroup = group;
+      _memoryCardIndex = 0;
+      _savedMemoryCount = 0;
+      _highlightedSourceMessageId = null;
+      _highlightedSourceIndex = null;
+      _actionSuggestion = null;
+      _boundaryQuestion = null;
+      _draft = null;
+    });
+    Future.delayed(const Duration(milliseconds: 100), _scrollToBottom);
+  }
+
+  void _saveMemoryCard(
+    MemoryCaptureItem item, {
+    String? title,
+    String? description,
+    String? timeHint,
+    String? reminderMode,
+  }) {
+    final group = _activeMemoryGroup;
+    if (group == null) return;
+
+    _orchestrator.confirmMemoryCaptureItem(
+      group,
+      item.id,
+      title: title,
+      description: description,
+      timeHint: timeHint,
+      reminderMode: reminderMode,
+    );
+    _advanceMemoryCard(saved: true, savedTitle: title ?? item.title);
+  }
+
+  void _ignoreMemoryCard(MemoryCaptureItem item) {
+    final group = _activeMemoryGroup;
+    if (group == null) return;
+    _orchestrator.ignoreMemoryCaptureItem(group, item.id);
+    _advanceMemoryCard(saved: false);
+  }
+
+  void _advanceMemoryCard({required bool saved, String? savedTitle}) {
+    final group = _activeMemoryGroup;
+    if (group == null) return;
+
+    if (saved && savedTitle != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已记入：${_shortTitle(savedTitle)}'),
+          duration: const Duration(milliseconds: 900),
+        ),
+      );
+    }
+
+    final nextIndex = _memoryCardIndex + 1;
+    final nextSavedCount = _savedMemoryCount + (saved ? 1 : 0);
+    if (nextIndex >= group.items.length) {
+      setState(() {
+        _activeMemoryGroup = null;
+        _availableMemoryGroup = null;
+        _savedMemoryCount = nextSavedCount;
+        _highlightedSourceMessageId = null;
+        _highlightedSourceIndex = null;
+      });
+      final message = nextSavedCount > 0
+          ? '已记入 $nextSavedCount 条朋友记忆 · 查看星图'
+          : '已处理这些朋友记忆';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      );
+      return;
+    }
+
+    setState(() {
+      _memoryCardIndex = nextIndex;
+      _savedMemoryCount = nextSavedCount;
+    });
+  }
+
+  String _shortTitle(String title) {
+    return title.replaceAll('将近', '').replaceAll('最近在赶 AIGC 比赛', 'AIGC 比赛');
+  }
+
+  void _viewSource(String sourceId) {
+    final conv = context.read<AppState>().getConversationById(
+      widget.conversationId,
+    );
+    var sourceIndex = -1;
+    if (conv != null) {
+      sourceIndex = conv.messages.indexWhere(
+        (message) => message.id == sourceId,
+      );
+    }
+    setState(() {
+      _highlightedSourceMessageId = sourceId;
+      _highlightedSourceIndex = sourceIndex;
+    });
+
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(milliseconds: 2000), () {
+      if (mounted && _highlightedSourceMessageId == sourceId) {
+        setState(() {
+          _highlightedSourceMessageId = null;
+          _highlightedSourceIndex = null;
+        });
+      }
+    });
+  }
+
+  void _previewFriendLink(String friendId) {
+    final contact = context.read<AppState>().getContactById(friendId);
+    if (contact == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${contact.name}的关系会同步到你的私有星图'),
+        duration: const Duration(seconds: 1),
+      ),
+    );
+  }
+
   void _handleZhiyouPressed() {
     final action = _orchestrator.inspectChatForAction(widget.conversationId);
     if (action == null) {
@@ -88,94 +221,13 @@ class _ChatPageState extends State<ChatPage> {
 
     setState(() {
       _actionSuggestion = action;
+      _activeMemoryGroup = null;
+      _highlightedSourceMessageId = null;
+      _highlightedSourceIndex = null;
       _boundaryQuestion = null;
       _draft = null;
     });
     Future.delayed(const Duration(milliseconds: 100), _scrollToBottom);
-  }
-
-  Future<void> _showMemoryCaptureDialog(MemoryCaptureSuggestion capture) async {
-    final pageContext = context;
-    var isEditing = false;
-    final titleController = TextEditingController(text: capture.title);
-    final detailController = TextEditingController(text: capture.detail);
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('记一下'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(capture.privacyText),
-                  const SizedBox(height: 16),
-                  if (isEditing) ...[
-                    TextField(
-                      controller: titleController,
-                      decoration: const InputDecoration(labelText: '标题'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: detailController,
-                      decoration: const InputDecoration(labelText: '补充'),
-                      minLines: 2,
-                      maxLines: 3,
-                    ),
-                  ] else ...[
-                    Text(
-                      titleController.text,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      detailController.text,
-                      style: const TextStyle(color: Color(0xFF5F6368)),
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    setDialogState(() {
-                      isEditing = !isEditing;
-                    });
-                  },
-                  child: const Text('编辑'),
-                ),
-                FilledButton(
-                  onPressed: () {
-                    _orchestrator.confirmMemoryCapture(
-                      capture,
-                      title: titleController.text,
-                      detail: detailController.text,
-                    );
-                    Navigator.of(dialogContext).pop();
-                    setState(() {
-                      _memoryCapture = null;
-                    });
-                    ScaffoldMessenger.of(
-                      pageContext,
-                    ).showSnackBar(const SnackBar(content: Text('已记到你的私有星图')));
-                  },
-                  child: const Text('确认记下'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    titleController.dispose();
-    detailController.dispose();
   }
 
   void _selectActionOption(ActionSuggestion action, ActionOption option) {
@@ -241,6 +293,9 @@ class _ChatPageState extends State<ChatPage> {
                                   )
                                   .inMinutes >
                               5;
+                      final isHighlighted =
+                          msg.id == _highlightedSourceMessageId &&
+                          index == _highlightedSourceIndex;
 
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -260,44 +315,109 @@ class _ChatPageState extends State<ChatPage> {
                                 ),
                               ),
                             ),
-                          ChatBubble(msg: msg, conv: conv),
-                          if (_shouldShowMemoryCapture(conv, index))
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Padding(
-                                padding: const EdgeInsets.only(
-                                  left: 44,
-                                  top: 4,
-                                  bottom: 4,
-                                ),
-                                child: _RecordCapsule(
-                                  onPressed: () =>
-                                      _showMemoryCaptureDialog(_memoryCapture!),
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned.fill(
+                                left: -12, // 抵消 ListView 的 12px padding
+                                right: -12,
+                                top: -8, // 向上外扩，给名字留白
+                                bottom: -8, // 再向下多 4px
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 400),
+                                  color: isHighlighted
+                                      ? const Color(
+                                          0xFF6550FF,
+                                        ).withValues(alpha: 0.12)
+                                      : Colors.transparent,
                                 ),
                               ),
-                            ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    key: isHighlighted
+                                        ? const ValueKey(
+                                            'highlighted_source_message',
+                                          )
+                                        : null,
+                                    child: ChatBubble(msg: msg, conv: conv),
+                                  ),
+                                  if (_shouldShowMemoryCapture(index, conv))
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: 44,
+                                          top: 4,
+                                          bottom: 4,
+                                        ),
+                                        child: _RecordCapsule(
+                                          onPressed: _openMemoryCards,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12), // 在高亮层外增加间距
                         ],
                       );
                     },
                   ),
                 ),
               ),
-              if (_actionSuggestion != null)
-                _ActionDock(
-                  action: _actionSuggestion!,
-                  boundaryQuestion: _boundaryQuestion,
-                  draft: _draft,
-                  onClose: () {
-                    setState(() {
-                      _actionSuggestion = null;
-                      _boundaryQuestion = null;
-                      _draft = null;
-                    });
-                  },
-                  onSelectOption: (option) =>
-                      _selectActionOption(_actionSuggestion!, option),
-                  onSelectBoundaryOption: (option) =>
-                      _selectBoundaryOption(_actionSuggestion!, option),
+              if (_activeMemoryGroup != null)
+                Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: ZhiyouMemoryCardStack(
+                        group: _activeMemoryGroup!,
+                        currentIndex: _memoryCardIndex,
+                        onSwipe: (nextIndex) {
+                          setState(() => _memoryCardIndex = nextIndex);
+                        },
+                        onSaveCurrent: _saveMemoryCard,
+                        onIgnoreCurrent: _ignoreMemoryCard,
+                        onViewSource: _viewSource,
+                        onFriendLink: _previewFriendLink,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.settings_suggest_outlined,
+                            size: 14,
+                            color: const Color(
+                              0xFFA5A2AD,
+                            ).withValues(alpha: 0.8),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '织友已识别出 ${_activeMemoryGroup!.items.length} 条记忆，可选择记入你的记忆库中',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: const Color(
+                                0xFFA5A2AD,
+                              ).withValues(alpha: 0.8),
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right,
+                            size: 14,
+                            color: const Color(
+                              0xFFA5A2AD,
+                            ).withValues(alpha: 0.8),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               InputBar(
                 conv: conv,
@@ -308,6 +428,27 @@ class _ChatPageState extends State<ChatPage> {
                   );
                 },
                 onZhiyouPressed: _handleZhiyouPressed,
+                activeAction: _actionSuggestion,
+                boundaryQuestion: _boundaryQuestion,
+                draft: _draft,
+                onCloseAction: () {
+                  setState(() {
+                    _actionSuggestion = null;
+                    _boundaryQuestion = null;
+                    _draft = null;
+                  });
+                },
+                onSelectOption: (option) =>
+                    _selectActionOption(_actionSuggestion!, option),
+                onSelectBoundaryOption: (option) =>
+                    _selectBoundaryOption(_actionSuggestion!, option),
+                onAdjustDraft: (adjustment) {
+                  if (_draft != null) {
+                    setState(() {
+                      _draft = _orchestrator.adjustDraft(_draft!, adjustment);
+                    });
+                  }
+                },
               ),
             ],
           ),
@@ -318,48 +459,77 @@ class _ChatPageState extends State<ChatPage> {
 
   PreferredSizeWidget _buildAppBar(Conversation conv) {
     return PreferredSize(
-      preferredSize: const Size.fromHeight(kToolbarHeight),
+      preferredSize: const Size.fromHeight(kToolbarHeight + 10),
       child: ClipRRect(
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
           child: AppBar(
-            backgroundColor: Colors.white.withValues(alpha: 0.7),
+            backgroundColor: Colors.white.withValues(alpha: 0.8),
+            elevation: 0,
+            centerTitle: false, // 改为左对齐
+            titleSpacing: 0, // 紧跟返回键
             leading: IconButton(
               icon: const Icon(
                 Icons.arrow_back_ios_new,
                 color: Colors.black,
-                size: 20,
+                size: 22,
               ),
               onPressed: () => Navigator.pop(context),
             ),
             title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start, // 标题副标题靠左对齐
               children: [
-                Text(
-                  conv.isGroup ? conv.nameWithCount : conv.displayName,
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                if (!conv.isGroup)
-                  Text(
-                    conv.isTyping
-                        ? '对方正在输入...'
-                        : (conv.contact?.onlineLabel ?? ''),
-                    style: TextStyle(
-                      color: conv.isTyping
-                          ? const Color(0xFF0099FF)
-                          : Colors.grey,
-                      fontSize: 11,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      conv.isGroup ? conv.nameWithCount : conv.displayName,
+                      style: const TextStyle(
+                        color: Colors.black,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.hearing_outlined,
+                      size: 16,
+                      color: Color(0xFF999999),
+                    ),
+                  ],
+                ),
+                if (!conv.isGroup && conv.contact?.signature != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF26CE61),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        conv.contact!.signature,
+                        style: const TextStyle(
+                          color: Color(0xFF999999),
+                          fontSize: 11,
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right,
+                        size: 14,
+                        color: Color(0xFFCCCCCC),
+                      ),
+                    ],
                   ),
               ],
             ),
-            centerTitle: true,
             actions: [
               IconButton(
-                icon: const Icon(Icons.more_horiz, color: Colors.black),
+                icon: const Icon(Icons.menu, color: Colors.black, size: 28),
                 onPressed: () {
                   if (conv.isGroup) {
                     Navigator.push(
@@ -368,16 +538,19 @@ class _ChatPageState extends State<ChatPage> {
                         builder: (_) => GroupInfoPage(conversation: conv),
                       ),
                     );
-                  } else if (conv.contact != null) {
+                  } else {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => ProfilePage(contact: conv.contact!),
+                        builder: (_) => ChatSettingsPage(
+                          conversationId: widget.conversationId,
+                        ),
                       ),
                     );
                   }
                 },
               ),
+              const SizedBox(width: 4),
             ],
           ),
         ),
@@ -385,13 +558,13 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
-  bool _shouldShowMemoryCapture(Conversation conv, int index) {
-    final capture = _memoryCapture;
-    if (capture == null) return false;
+  bool _shouldShowMemoryCapture(int index, Conversation conv) {
+    final group = _availableMemoryGroup;
+    if (group == null || _activeMemoryGroup != null) return false;
 
     var lastMatchingIndex = -1;
     for (var i = 0; i < conv.messages.length; i++) {
-      if (conv.messages[i].id == capture.triggerId) {
+      if (conv.messages[i].id == group.sourceId) {
         lastMatchingIndex = i;
       }
     }
@@ -416,159 +589,6 @@ class _RecordCapsule extends StatelessWidget {
       ),
       icon: const Icon(Icons.bookmark_add_outlined, size: 16),
       label: const Text('记一下'),
-    );
-  }
-}
-
-class _ActionDock extends StatelessWidget {
-  final ActionSuggestion action;
-  final ActionSelectionResult? boundaryQuestion;
-  final GeneratedMessage? draft;
-  final VoidCallback onClose;
-  final ValueChanged<ActionOption> onSelectOption;
-  final ValueChanged<ActionOption> onSelectBoundaryOption;
-
-  const _ActionDock({
-    required this.action,
-    required this.boundaryQuestion,
-    required this.draft,
-    required this.onClose,
-    required this.onSelectOption,
-    required this.onSelectBoundaryOption,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final optionLabels = ['A', 'B', 'C', 'D'];
-    final visibleOptions = _visibleOptions(action.plan.options);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE5E5E5), width: 0.5)),
-      ),
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.auto_awesome,
-                  color: Color(0xFF0099FF),
-                  size: 18,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    action.narration,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: '关闭',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onClose,
-                  icon: const Icon(Icons.close, size: 18),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (boundaryQuestion == null && draft == null)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (var i = 0; i < visibleOptions.length; i++)
-                    _DockChip(
-                      label: '${optionLabels[i]} ${visibleOptions[i].label}',
-                      onPressed: () => onSelectOption(visibleOptions[i]),
-                    ),
-                ],
-              ),
-            if (boundaryQuestion != null) ...[
-              Text(
-                boundaryQuestion!.boundaryQuestion ?? '',
-                style: const TextStyle(fontSize: 13, color: Color(0xFF5F6368)),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final option in boundaryQuestion!.boundaryOptions)
-                    _DockChip(
-                      label: option.label,
-                      onPressed: () => onSelectBoundaryOption(option),
-                    ),
-                ],
-              ),
-            ],
-            if (draft != null) ...[
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7F8FA),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  draft!.text,
-                  style: const TextStyle(fontSize: 14, height: 1.35),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final adjustment in draft!.adjustments)
-                    _DockChip(label: adjustment, onPressed: () {}),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  List<ActionOption> _visibleOptions(List<ActionOption> options) {
-    if (options.length <= 4) return options;
-    final passiveOptions = options.where(
-      (option) => option.depth == ActionOptionDepth.passive,
-    );
-    final lastOption = passiveOptions.isEmpty
-        ? options.last
-        : passiveOptions.last;
-    return [...options.take(3), lastOption];
-  }
-}
-
-class _DockChip extends StatelessWidget {
-  final String label;
-  final VoidCallback onPressed;
-
-  const _DockChip({required this.label, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: const Color(0xFF202124),
-        side: const BorderSide(color: Color(0xFFDADCE0)),
-        visualDensity: VisualDensity.compact,
-      ),
-      child: Text(label),
     );
   }
 }
