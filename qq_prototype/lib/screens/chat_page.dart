@@ -383,57 +383,80 @@ class _ChatPageState extends State<ChatPage> {
                   ),
                 ),
               ),
-              if (_activeMemoryGroup != null)
-                Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: ZhiyouMemoryCardStack(
-                        group: _activeMemoryGroup!,
-                        currentIndex: _memoryCardIndex,
-                        onSwipe: (nextIndex) {
-                          setState(() => _memoryCardIndex = nextIndex);
-                        },
-                        onSaveCurrent: _saveMemoryCard,
-                        onIgnoreCurrent: _ignoreMemoryCard,
-                        onViewSource: _viewSource,
-                        onFriendLink: _previewFriendLink,
-                      ),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                transitionBuilder: (Widget child, Animation<double> animation) {
+                  final offsetAnimation = Tween<Offset>(
+                    begin: const Offset(0, 0.1),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutCubic,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                  );
+                  return FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: offsetAnimation,
+                      child: child,
+                    ),
+                  );
+                },
+                child: _activeMemoryGroup != null
+                    ? Column(
+                        key: const ValueKey('active_memory_group_panel'),
                         children: [
-                          Icon(
-                            Icons.settings_suggest_outlined,
-                            size: 14,
-                            color: const Color(
-                              0xFFA5A2AD,
-                            ).withValues(alpha: 0.8),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '织友已识别出 ${_activeMemoryGroup!.items.length} 条记忆，可选择记入你的记忆库中',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: const Color(
-                                0xFFA5A2AD,
-                              ).withValues(alpha: 0.8),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: ZhiyouMemoryCardStack(
+                              group: _activeMemoryGroup!,
+                              currentIndex: _memoryCardIndex,
+                              onSwipe: (nextIndex) {
+                                setState(() => _memoryCardIndex = nextIndex);
+                              },
+                              onSaveCurrent: _saveMemoryCard,
+                              onIgnoreCurrent: _ignoreMemoryCard,
+                              onViewSource: _viewSource,
+                              onFriendLink: _previewFriendLink,
                             ),
                           ),
-                          Icon(
-                            Icons.chevron_right,
-                            size: 14,
-                            color: const Color(
-                              0xFFA5A2AD,
-                            ).withValues(alpha: 0.8),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.settings_suggest_outlined,
+                                  size: 14,
+                                  color: const Color(
+                                    0xFFA5A2AD,
+                                  ).withValues(alpha: 0.8),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '织友已识别出 ${_activeMemoryGroup!.items.length} 条记忆，可选择记入你的记忆库中',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: const Color(
+                                      0xFFA5A2AD,
+                                    ).withValues(alpha: 0.8),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right,
+                                  size: 14,
+                                  color: const Color(
+                                    0xFFA5A2AD,
+                                  ).withValues(alpha: 0.8),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
-                      ),
-                    ),
-                  ],
-                ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               InputBar(
                 conv: conv,
                 onSend: () {

@@ -440,27 +440,37 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
                                   ),
 
                                   // 织友动态轻浮条
-                                  if (_shouldShowZhiyouHint(state, post.id))
-                                    QZoneZhiyouHintBar(
-                                      post: post,
-                                      suggestion: _dynamicSuggestions[post.id]!,
-                                      isSaved: _savedMemoryCounts.containsKey(
-                                        post.id,
-                                      ),
-                                      savedCount:
-                                          _savedMemoryCounts[post.id] ?? 0,
-                                      onRemember: () =>
-                                          _openMemoryCapture(post.id),
-                                      onViewSaved: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => StarMapScreen(
-                                            focusedFriendId: post.author.id,
-                                          ),
-                                        ),
-                                      ),
-                                      onDismiss: () => _dismissPost(post.id),
-                                    ),
+                                  AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 350),
+                                    child: _shouldShowZhiyouHint(state, post.id)
+                                        ? QZoneZhiyouHintBar(
+                                            key: ValueKey('zhiyou_hint_${post.id}'),
+                                            post: post,
+                                            suggestion:
+                                                _dynamicSuggestions[post.id]!,
+                                            isSaved:
+                                                _savedMemoryCounts.containsKey(
+                                                  post.id,
+                                                ),
+                                            savedCount:
+                                                _savedMemoryCounts[post.id] ??
+                                                0,
+                                            onRemember: () =>
+                                                _openMemoryCapture(post.id),
+                                            onViewSaved: () => Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) => StarMapScreen(
+                                                  focusedFriendId:
+                                                      post.author.id,
+                                                ),
+                                              ),
+                                            ),
+                                            onDismiss: () =>
+                                                _dismissPost(post.id),
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
 
                                   if (post.likedByNames.isNotEmpty ||
                                       post.comments.isNotEmpty)
@@ -562,32 +572,62 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
                   ),
                 ],
               ),
-              if (_memoryGroup != null)
-                Positioned.fill(
-                  child: GestureDetector(
-                    onTap: () => setState(() {
-                      _memoryGroup = null;
-                      _activeMemoryPostId = null;
-                    }),
-                    child: Container(
-                      color: Colors.black.withValues(alpha: 0.4),
-                    ),
-                  ),
+              // 织友确认面板背景遮罩
+              Positioned.fill(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child:
+                      _memoryGroup != null
+                          ? GestureDetector(
+                            key: const ValueKey('qzone_memory_overlay_actual'),
+                            onTap:
+                                () => setState(() {
+                                  _memoryGroup = null;
+                                  _activeMemoryPostId = null;
+                                }),
+                            child: Container(
+                              color: Colors.black.withValues(alpha: 0.4),
+                            ),
+                          )
+                          : const SizedBox.shrink(),
                 ),
-              if (_memoryGroup != null)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: QZoneMemoryConfirmPanel(
-                    group: _memoryGroup!,
-                    onConfirm: _saveMemoryItems,
-                    onCancel: () => setState(() {
-                      _memoryGroup = null;
-                      _activeMemoryPostId = null;
-                    }),
-                  ),
+              ),
+              // 织友确认面板
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 350),
+                  transitionBuilder: (Widget child, Animation<double> animation) {
+                    return SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 1),
+                        end: Offset.zero,
+                      ).animate(
+                        CurvedAnimation(
+                          parent: animation,
+                          curve: Curves.easeOutCubic,
+                        ),
+                      ),
+                      child: child,
+                    );
+                  },
+                  child:
+                      _memoryGroup != null
+                          ? QZoneMemoryConfirmPanel(
+                            key: const ValueKey('qzone_memory_panel_actual'),
+                            group: _memoryGroup!,
+                            onConfirm: _saveMemoryItems,
+                            onCancel:
+                                () => setState(() {
+                                  _memoryGroup = null;
+                                  _activeMemoryPostId = null;
+                                }),
+                          )
+                          : const SizedBox.shrink(),
                 ),
+              ),
             ],
           ),
         );
