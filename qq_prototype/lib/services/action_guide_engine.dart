@@ -13,6 +13,11 @@ class ActionGuideEngine {
           friendName: _fallbackFriendName(friendId ?? '_'),
           scenario: scenario!,
         );
+    if (resolvedContext.scenario == ActionScenario.projectSync &&
+        _isTeacherCourseContext(resolvedContext)) {
+      return _courseDeadlinePlan(resolvedContext);
+    }
+
     return switch (resolvedContext.scenario) {
       ActionScenario.birthdayCare => _birthdayPlan(resolvedContext),
       ActionScenario.reconnect => _reconnectPlan(resolvedContext),
@@ -61,7 +66,13 @@ class ActionGuideEngine {
       tweaks.add(_boundaryLabel(scenario, boundaryOptionId));
     }
 
-    return GeneratedMessage(optionId: optionId, text: text, tweaks: tweaks);
+    return GeneratedMessage(
+      scenario: scenario,
+      optionId: optionId,
+      text: text,
+      tweaks: tweaks,
+      adjustments: _adjustmentsForText(text),
+    );
   }
 
   GeneratedMessage adjustDraft(
@@ -74,19 +85,45 @@ class ActionGuideEngine {
       DraftAdjustment.closer => '稍微靠近',
       DraftAdjustment.shorter => '更短',
     };
-    final text = switch (adjustment) {
-      DraftAdjustment.natural => '${draft.text} 哈哈，别太勉强自己。',
-      DraftAdjustment.restrained => '${draft.text} 不用急着回，看到就好。',
-      DraftAdjustment.closer => '${draft.text} 我在这边，想聊的时候可以找我。',
-      DraftAdjustment.shorter => _makeShorter(draft.text),
-    };
+    final text = adjustment == DraftAdjustment.shorter
+        ? _makeShorter(draft.text)
+        : _adjustedTemplate(draft, adjustment);
 
     return GeneratedMessage(
+      scenario: draft.scenario,
       optionId: draft.optionId,
       text: text,
       tweaks: [...draft.tweaks, label],
-      adjustments: draft.adjustments,
+      adjustments: _adjustmentsForText(text),
     );
+  }
+
+  String _adjustedTemplate(GeneratedMessage draft, DraftAdjustment adjustment) {
+    final key = '${draft.scenario.name}_${draft.optionId}_${adjustment.name}';
+    final adjusted = _adjustmentTemplates[key];
+    if (adjusted != null) return adjusted;
+
+    return switch (adjustment) {
+      DraftAdjustment.natural => _makeNatural(draft.text),
+      DraftAdjustment.restrained => _makeRestrained(draft.text),
+      DraftAdjustment.closer => _makeCloser(draft.text),
+      DraftAdjustment.shorter => _makeShorter(draft.text),
+    };
+  }
+
+  String _makeNatural(String text) {
+    return text.replaceAll('我会', '我这边会').replaceAll('需要帮忙不', '要不要我搭把手');
+  }
+
+  String _makeRestrained(String text) {
+    return text
+        .replaceAll('！', '。')
+        .replaceAll('哈哈', '')
+        .replaceAll('要不要', '如果方便的话，可以');
+  }
+
+  String _makeCloser(String text) {
+    return text.replaceAll('辛苦啦。', '辛苦啦，我有点惦记你。');
   }
 
   String _makeShorter(String text) {
@@ -100,6 +137,12 @@ class ActionGuideEngine {
       return '${text.substring(0, 10)}...';
     }
     return text;
+  }
+
+  List<String> _adjustmentsForText(String text) {
+    if (text.trim().startsWith('[')) return const ['发送'];
+    if (text.trim().isEmpty) return const [];
+    return const ['更自然', '更克制', '稍微靠近', '发送'];
   }
 
   ActionGuidePlan _birthdayPlan(ActionGuideContext context) => ActionGuidePlan(
@@ -180,6 +223,25 @@ class ActionGuideEngine {
         ],
       );
 
+  ActionGuidePlan _courseDeadlinePlan(ActionGuideContext context) =>
+      ActionGuidePlan(
+        id: 'plan_course_deadline_${context.friendId}',
+        friendId: context.friendId,
+        scenario: ActionScenario.projectSync,
+        title: '课程提醒',
+        question: '想怎么回复${context.friendName}？',
+        context: _contextText(
+          context,
+          fallback: '${context.friendName}提醒了课程截止时间，适合正式确认一下。',
+        ),
+        options: [
+          ActionOption(id: 'teacher_confirm', label: '确认收到'),
+          ActionOption(id: 'teacher_plan', label: '说明提交计划'),
+          ActionOption(id: 'teacher_question', label: '礼貌追问要求'),
+          ActionOption(id: 'teacher_skip', label: '暂时不回'),
+        ],
+      );
+
   ActionGuidePlan _conflictPlan(ActionGuideContext context) => ActionGuidePlan(
     id: 'plan_conflict_${context.friendId}',
     friendId: context.friendId,
@@ -204,8 +266,19 @@ class ActionGuideEngine {
 
   ActionOption _optionFor(ActionScenario scenario, String optionId) {
     final plan = buildPlan(friendId: '_', scenario: scenario);
-    return plan.options.firstWhere((option) => option.id == optionId);
+    return plan.options.firstWhere(
+      (option) => option.id == optionId,
+      orElse: () => _detachedOption(optionId),
+    );
   }
+
+  ActionOption _detachedOption(String optionId) => switch (optionId) {
+    'teacher_confirm' => ActionOption(id: optionId, label: '确认收到'),
+    'teacher_plan' => ActionOption(id: optionId, label: '说明提交计划'),
+    'teacher_question' => ActionOption(id: optionId, label: '礼貌追问要求'),
+    'teacher_skip' => ActionOption(id: optionId, label: '暂时不回'),
+    _ => ActionOption(id: optionId, label: optionId),
+  };
 
   String _contextText(ActionGuideContext context, {required String fallback}) {
     final signals = context.signals.where((signal) => signal.trim().isNotEmpty);
@@ -214,6 +287,13 @@ class ActionGuideEngine {
         ? ''
         : '关系理解：${context.relationshipTone}。';
     return '${signals.join('；')}。$tone';
+  }
+
+  bool _isTeacherCourseContext(ActionGuideContext context) {
+    final source =
+        '${context.friendName} ${context.relationshipTone} ${context.signals.join(' ')}';
+    return source.contains('张老师') ||
+        source.contains('老师') && source.contains('实验报告');
   }
 
   String _fallbackFriendName(String friendId) => switch (friendId) {
@@ -243,9 +323,70 @@ class ActionGuideEngine {
     'projectSync_gentle_push': 'PPT 那边还顺利不？需要我先帮忙搭个框架不？',
     'projectSync_todo': '我先把待办列一下，你看看还需要补什么。',
     'projectSync_schedule': '周三晚上有空不？约个时间一起对一下。',
+    'projectSync_teacher_confirm': '收到老师，我会在周五 23:59 前提交实验报告。',
+    'projectSync_teacher_plan': '收到老师，我今晚先补复杂度分析，明天再检查一遍后提交。',
+    'projectSync_teacher_question': '收到老师，想确认一下实验报告里复杂度分析是否需要单独写在最后一节？',
+    'projectSync_teacher_skip': '',
     'conflictSoften_explain': '我刚刚那句话可能表达得不太清楚，不是想让你不舒服。',
     'conflictSoften_apologize': '刚刚那句话让你不舒服的话，我先跟你说声抱歉。',
     'conflictSoften_soften': '我们先别急着争这个，我想把话说得更清楚一点。',
+  };
+
+  static const _adjustmentTemplates = {
+    'birthdayCare_casual_natural': '生日快乐！今天先别被事情压着，稍微放松一下，吃点好的。',
+    'birthdayCare_casual_restrained': '生日快乐。今天先好好休息一下，别太累。',
+    'birthdayCare_casual_closer': '生日快乐！今天就先照顾好自己，等你有空一起吃顿好的。',
+    'birthdayCare_heartfelt_natural': '生日快乐！新的一岁顺顺利利，比赛也加油，别忘了照顾自己。',
+    'birthdayCare_heartfelt_restrained': '生日快乐。祝你新的一岁顺利，也记得休息。',
+    'birthdayCare_heartfelt_closer': '生日快乐！希望你这一岁轻松一点、顺一点，比赛忙完也要好好补一顿。',
+    'birthdayCare_with_meme_natural': '生日快乐！今天先把 ddl 放一边，给自己放个小假，回头必须吃顿好的。',
+    'birthdayCare_with_meme_restrained': '生日快乐。比赛也辛苦了，今天先好好休息一下。',
+    'birthdayCare_with_meme_closer': '生日快乐！比赛再忙也别忘了给自己放个小假，等你忙完一起吃顿好的。',
+    'lightCare_gentle_natural': '看到你说今天很累，辛苦了。今晚早点休息，别硬撑。',
+    'lightCare_gentle_restrained': '看到你说今天很累，先好好休息。看到就好，不用急着回。',
+    'lightCare_gentle_closer': '看到你说今天很累，有点担心你。先好好休息，想聊的时候我在。',
+    'lightCare_follow_emotion_natural': '那就先歇一歇吧，今天不用逼自己状态很好。',
+    'lightCare_follow_emotion_restrained': '先休息一下吧，不用急着调整状态。',
+    'lightCare_follow_emotion_closer': '累的时候就先停一下，我在这边，想说话再说。',
+    'lightCare_invite_natural': '周末要不要出去走走？不用特意安排很满，换换气也行。',
+    'lightCare_invite_restrained': '如果周末方便，可以出去走走；不想动也没关系。',
+    'lightCare_invite_closer': '周末如果你想换换心情，我可以陪你出去走一小会儿。',
+    'projectSync_casual_ask_natural': 'PPT 进度怎么样啦？要不要我先帮你搭一下结构。',
+    'projectSync_casual_ask_restrained': 'PPT 进度还顺利吗？有需要的话我可以补一部分。',
+    'projectSync_casual_ask_closer': 'PPT 那边辛苦啦，需要的话我可以先接一点过来。',
+    'projectSync_formal_sync_natural': '我看 PPT 初稿周五前要同步，要不今晚先对一下结构，我把要补的部分列出来。',
+    'projectSync_formal_sync_restrained': 'PPT 初稿周五前同步。我今晚可以先整理结构和待补内容。',
+    'projectSync_formal_sync_closer': 'PPT 初稿这块我来一起盯一下，今晚先对结构，后面会稳一点。',
+    'projectSync_gentle_push_natural': 'PPT 那边还顺利吗？如果卡住了，我可以先帮你搭个框架。',
+    'projectSync_gentle_push_restrained': 'PPT 进度还顺利吗？需要的话我可以先补框架部分。',
+    'projectSync_gentle_push_closer': 'PPT 那边别一个人扛着，需要的话我可以先帮你接一块。',
+    'projectSync_todo_natural': '我先把待办列一下，你看看有没有漏的，我们再一起补。',
+    'projectSync_todo_restrained': '我先整理一版待办，你确认一下是否需要补充。',
+    'projectSync_todo_closer': '我先把待办理出来，咱们对一下，后面推进会轻松点。',
+    'projectSync_schedule_natural': '周三晚上有空吗？可以一起对一下 PPT 结构。',
+    'projectSync_schedule_restrained': '周三晚上如果方便，可以对一下 PPT 结构。',
+    'projectSync_schedule_closer': '周三晚上要不要一起对一下？我也想把这块早点弄稳。',
+    'projectSync_teacher_confirm_natural': '收到老师，我这边会在周五 23:59 前提交实验报告。',
+    'projectSync_teacher_confirm_restrained': '收到老师，我会按要求在周五 23:59 前提交。',
+    'projectSync_teacher_confirm_closer': '收到老师，辛苦提醒。我会在周五 23:59 前提交实验报告。',
+    'projectSync_teacher_plan_natural': '收到老师，我今晚先补复杂度分析，明天检查一遍后提交。',
+    'projectSync_teacher_plan_restrained': '收到老师，我会先补完复杂度分析，并在提交前再检查一遍。',
+    'projectSync_teacher_plan_closer': '收到老师，辛苦提醒。我今晚会先补复杂度分析，明天检查后提交。',
+    'projectSync_teacher_question_natural':
+        '收到老师，我想确认一下：实验报告里的复杂度分析需要单独写在最后一节吗？',
+    'projectSync_teacher_question_restrained':
+        '收到老师。想确认一下，实验报告中的复杂度分析是否需要单独成节？',
+    'projectSync_teacher_question_closer':
+        '收到老师，辛苦提醒。我想确认一下，复杂度分析是否需要单独写在最后一节？',
+    'reconnect_follow_topic_natural': '你上次说的那个游戏更新我看了下，这次改动还挺多的哈哈。',
+    'reconnect_follow_topic_restrained': '你上次说的那个游戏更新我看到了，这次改动还挺多。',
+    'reconnect_follow_topic_closer': '你上次说的那个游戏更新我看了，想起之前跟你聊这个还挺有意思的。',
+    'reconnect_ask_status_natural': '最近怎么样？有阵子没聊了，忙不忙。',
+    'reconnect_ask_status_restrained': '好久没聊，最近还好吗？',
+    'reconnect_ask_status_closer': '好久没聊了，突然有点想问问你最近怎么样。',
+    'reconnect_share_natural': '刚看到个挺有意思的内容，感觉你可能会喜欢，发你看看。',
+    'reconnect_share_restrained': '看到个内容，觉得你可能会感兴趣，发你看看。',
+    'reconnect_share_closer': '看到这个就想起你之前会喜欢这类东西，发你看看。',
   };
 
   String getBoundaryQuestion(ActionScenario scenario, String optionId) {

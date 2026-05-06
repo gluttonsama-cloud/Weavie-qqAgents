@@ -333,11 +333,82 @@ void main() {
 
     final input = tester.widget<EditableText>(find.byType(EditableText));
     expect(input.controller.text, contains('比赛'));
+    final originalDraftText = input.controller.text;
     expect(find.text('更自然'), findsOneWidget);
     expect(find.text('更克制'), findsOneWidget);
     expect(find.text('稍微靠近'), findsOneWidget);
     expect(find.byKey(const ValueKey('action_dock_send')), findsOneWidget);
     expect(state.memoriesForFriend('c1'), hasLength(initialMemoryCount));
+
+    await tester.tap(find.text('更自然'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    final naturalInput = tester.widget<EditableText>(find.byType(EditableText));
+    expect(naturalInput.controller.text, contains('给自己放个小假'));
+    expect(naturalInput.controller.text, isNot(contains(originalDraftText)));
+    final naturalDraftText = naturalInput.controller.text;
+
+    await tester.tap(find.text('更克制'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    final restrainedInput = tester.widget<EditableText>(
+      find.byType(EditableText),
+    );
+    expect(restrainedInput.controller.text, contains('今天先好好休息一下'));
+    expect(
+      restrainedInput.controller.text,
+      isNot(contains(naturalDraftText)),
+    );
+  });
+
+  testWidgets('聊天 AI 建议链路：表情包草稿不显示文字微调', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c1')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('发个表情包'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+
+    final input = tester.widget<EditableText>(find.byType(EditableText));
+    expect(input.controller.text, '[生日快乐表情包]');
+    expect(find.text('更自然'), findsNothing);
+    expect(find.text('更克制'), findsNothing);
+    expect(find.text('稍微靠近'), findsNothing);
+    expect(find.byKey(const ValueKey('action_dock_send')), findsOneWidget);
+  });
+
+  testWidgets('聊天 AI 建议链路：张老师微调保持正式沟通文本', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c5')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.pumpAndSettle();
+
+    expect(find.text('想怎么回复张老师？'), findsOneWidget);
+    await tester.tap(find.text('礼貌追问要求'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.text('更克制'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+
+    final input = tester.widget<EditableText>(find.byType(EditableText));
+    expect(input.controller.text, '收到老师。想确认一下，实验报告中的复杂度分析是否需要单独成节？');
+    expect(input.controller.text, isNot(contains('不用急着回')));
+    expect(input.controller.text, isNot(contains('生日')));
+    expect(find.byKey(const ValueKey('action_dock_send')), findsOneWidget);
   });
 
   testWidgets('聊天 AI 建议链路：暂不回复关闭 dock 不生成草稿', (tester) async {
@@ -380,5 +451,36 @@ void main() {
 
     expect(find.text('暂时没有合适的建议'), findsOneWidget);
     expect(find.text('想怎么祝福小陈？'), findsNothing);
+  });
+
+  testWidgets('阿杰久未联系：进入聊天直接展示卡片且不显示记一下胶囊', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c4')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('记一下'), findsNothing);
+    expect(find.text('心情状态'), findsOneWidget);
+    expect(find.text('已经 21 天没有联系了'), findsOneWidget);
+    expect(find.text('1 / 1'), findsOneWidget);
+  });
+
+  testWidgets('阿杰旧聊天时间显示 4 月 14 日', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>(
+        create: (_) => AppState(),
+        child: const MaterialApp(home: ChatPage(conversationId: 'conv_c4')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('4月14日'), findsWidgets);
+    expect(find.text('7:47'), findsNothing);
+    expect(find.text('9:47'), findsNothing);
   });
 }

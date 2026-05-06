@@ -69,6 +69,18 @@ void main() {
       expect(group.items[1].description, '这可以帮助织友给出更贴近近况的关心建议。');
     });
 
+    test('张老师课程事项记忆卡使用课程提交语境', () {
+      final group = orchestrator.inspectChatForMemoryCapture('conv_c5');
+
+      expect(group, isNotNull);
+      expect(group!.items, hasLength(1));
+      expect(group.items.single.frontTag, '课程事项');
+      expect(group.items.single.title, '数据结构实验报告周五截止');
+      expect(group.items.single.description, '这可以帮你记住课程截止时间，后续提醒提交。');
+      expect(group.items.single.sourceLabel, '来自与张老师的聊天');
+      expect(group.items.single.reminderMode, '提前一天');
+    });
+
     test('只有生日信号时生成 1 张记忆卡且不抛异常', () {
       final conv = state.getConversationById('conv_c1')!;
       conv.messages
@@ -238,6 +250,20 @@ void main() {
         '走心一点',
         '带上比赛梗',
         '发个表情包',
+      ]);
+    });
+
+    test('张老师课程事项 Action plan 使用正式确认提交语境', () {
+      final action = orchestrator.inspectChatForAction('conv_c5');
+
+      expect(action, isNotNull);
+      expect(action!.plan.question, '想怎么回复张老师？');
+      expect(action.plan.context, contains('实验报告'));
+      expect(action.plan.options.map((option) => option.label), [
+        '确认收到',
+        '说明提交计划',
+        '礼貌追问要求',
+        '暂时不回',
       ]);
     });
   });

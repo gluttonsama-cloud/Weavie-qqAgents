@@ -13,6 +13,7 @@ class Contact {
   final RelationType relationType;
   OnlineStatus onlineStatus;
   final String signature;
+  final String? avatarUrl;
 
   Contact({
     required this.id,
@@ -23,6 +24,7 @@ class Contact {
     required this.relationType,
     this.onlineStatus = OnlineStatus.online,
     this.signature = '',
+    this.avatarUrl,
   });
 
   String get relationLabel {

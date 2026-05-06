@@ -8,6 +8,7 @@ import '../state/app_state.dart';
 import '../widgets/qzone_memory_confirm_panel.dart';
 import '../widgets/qzone_zhiyou_hint_bar.dart';
 import 'profile_page.dart';
+import 'star_map_screen.dart';
 
 class DynamicListScreen extends StatefulWidget {
   final VoidCallback onMenuTap;
@@ -450,8 +451,14 @@ class _DynamicListScreenState extends State<DynamicListScreen> {
                                           _savedMemoryCounts[post.id] ?? 0,
                                       onRemember: () =>
                                           _openMemoryCapture(post.id),
-                                      onViewSaved: () =>
-                                          _openMemoryCapture(post.id),
+                                      onViewSaved: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => StarMapScreen(
+                                            focusedFriendId: post.author.id,
+                                          ),
+                                        ),
+                                      ),
                                       onDismiss: () => _dismissPost(post.id),
                                     ),
 

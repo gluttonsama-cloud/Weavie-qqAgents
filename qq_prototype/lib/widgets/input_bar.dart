@@ -227,6 +227,7 @@ class _InputBarState extends State<InputBar> {
                     return Padding(
                       padding: const EdgeInsets.only(left: 4, right: 4),
                       child: ElevatedButton(
+                        key: const ValueKey('action_dock_send'),
                         onPressed: _send,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF009BFF),
@@ -402,26 +403,31 @@ class _InputBarState extends State<InputBar> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: [
-                _buildOptionChip(
-                  '更自然',
-                  () => widget.onAdjustDraft?.call(DraftAdjustment.natural),
-                ),
-                _buildOptionChip(
-                  '更克制',
-                  () => widget.onAdjustDraft?.call(DraftAdjustment.restrained),
-                ),
-                _buildOptionChip(
-                  '稍微靠近',
-                  () => widget.onAdjustDraft?.call(DraftAdjustment.closer),
-                ),
-              ],
+              children: draft.adjustments
+                  .where((label) => label != '发送')
+                  .map(
+                    (label) => _buildOptionChip(label, () {
+                      final adjustment = _adjustmentForLabel(label);
+                      if (adjustment != null) {
+                        widget.onAdjustDraft?.call(adjustment);
+                      }
+                    }),
+                  )
+                  .toList(),
             ),
           ],
         ],
       ),
     );
   }
+
+  DraftAdjustment? _adjustmentForLabel(String label) => switch (label) {
+    '更自然' => DraftAdjustment.natural,
+    '更克制' => DraftAdjustment.restrained,
+    '稍微靠近' => DraftAdjustment.closer,
+    '更短' => DraftAdjustment.shorter,
+    _ => null,
+  };
 
   Widget _buildOptionChip(String label, VoidCallback onTap, {Key? key}) {
     return InkWell(

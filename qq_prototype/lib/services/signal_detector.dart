@@ -70,6 +70,26 @@ class SignalDetector {
       );
     }
 
+    if (allText.contains('实验报告') &&
+        (allText.contains('周五') || allText.contains('截止'))) {
+      signals.add(
+        DetectedSignal(
+          id: 'sig_${friendId}_course_report',
+          friendId: friendId,
+          source: SignalSource.chat,
+          type: SignalType.project,
+          summary: '课程事项：数据结构实验报告周五截止',
+          evidenceSnippet: otherTexts.firstWhere(
+            (text) => text.contains('实验报告'),
+            orElse: () => '',
+          ),
+          sensitivity: SensitivityLevel.low,
+          confidence: 0.86,
+          suggestedScenario: ActionScenario.projectSync,
+        ),
+      );
+    }
+
     if (conversation.messages.isNotEmpty) {
       final lastMessage = conversation.messages.last;
       final daysSince = DateTime.now().difference(lastMessage.timestamp).inDays;

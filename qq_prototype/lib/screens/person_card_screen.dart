@@ -1,10 +1,11 @@
-import 'dart:io';
+﻿import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../agent/person_card_view_model.dart';
 import '../models/social_memory.dart';
+import 'star_map_screen.dart';
 
 class PersonCardScreen extends StatefulWidget {
   final String friendId;
@@ -15,7 +16,8 @@ class PersonCardScreen extends StatefulWidget {
   State<PersonCardScreen> createState() => _PersonCardScreenState();
 }
 
-class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerProviderStateMixin {
+class _PersonCardScreenState extends State<PersonCardScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   int _currentIndex = 0;
 
@@ -41,10 +43,21 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black, size: 20),
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.black,
+            size: 20,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text('TA 的人物卡', style: GoogleFonts.notoSerifSc(color: Colors.black, fontSize: 17, fontWeight: FontWeight.w600)),
+        title: Text(
+          'TA 的人物卡',
+          style: GoogleFonts.notoSerifSc(
+            color: Colors.black,
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         centerTitle: true,
         actions: [
           IconButton(
@@ -91,10 +104,7 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
               child: Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [
-                      const Color(0xFFF8FAFF),
-                      const Color(0xFFFFFFFF),
-                    ],
+                    colors: [const Color(0xFFF8FAFF), const Color(0xFFFFFFFF)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -107,7 +117,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
               top: 20,
               child: Opacity(
                 opacity: 0.06,
-                child: Icon(Icons.format_quote_rounded, size: 100, color: Colors.blue.shade600),
+                child: Icon(
+                  Icons.format_quote_rounded,
+                  size: 100,
+                  color: Colors.blue.shade600,
+                ),
               ),
             ),
             // Background Sparkles
@@ -116,7 +130,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
               top: 140,
               child: Opacity(
                 opacity: 0.4,
-                child: Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.blue.shade100),
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 16,
+                  color: Colors.blue.shade100,
+                ),
               ),
             ),
             Positioned(
@@ -124,7 +142,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
               top: 100,
               child: Opacity(
                 opacity: 0.2,
-                child: Icon(Icons.auto_awesome_rounded, size: 12, color: Colors.blue.shade100),
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 12,
+                  color: Colors.blue.shade100,
+                ),
               ),
             ),
             // Content
@@ -187,10 +209,48 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                     spacing: 12,
                     runSpacing: 12,
                     children: [
-                      _buildKeywordChip(vm.keywords[0], const Color(0xFFEFF6FF), const Color(0xFF3B82F6), Icons.emoji_events_rounded),
-                      _buildKeywordChip(vm.keywords[1], const Color(0xFFF0F9FF), const Color(0xFF0EA5E9), Icons.chat_bubble_rounded),
-                      _buildKeywordChip(vm.keywords[2], const Color(0xFFF5F3FF), const Color(0xFF6366F1), Icons.nights_stay_rounded),
+                      _buildKeywordChip(
+                        vm.keywords[0],
+                        const Color(0xFFEFF6FF),
+                        const Color(0xFF3B82F6),
+                        Icons.emoji_events_rounded,
+                      ),
+                      _buildKeywordChip(
+                        vm.keywords[1],
+                        const Color(0xFFF0F9FF),
+                        const Color(0xFF0EA5E9),
+                        Icons.chat_bubble_rounded,
+                      ),
+                      _buildKeywordChip(
+                        vm.keywords[2],
+                        const Color(0xFFF5F3FF),
+                        const Color(0xFF6366F1),
+                        Icons.nights_stay_rounded,
+                      ),
                     ],
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              StarMapScreen(focusedFriendId: vm.friendId),
+                        ),
+                      ),
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                      label: const Text('在星图中查看'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF3B82F6),
+                        side: const BorderSide(color: Color(0xFFBFDBFE)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -204,13 +264,17 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
   Widget _buildAvatar(PersonCardViewModel vm) {
     String avatarUrl;
     if (vm.displayName.contains('小陈') || vm.displayName.contains('陈泽睿')) {
-      avatarUrl = 'https://img.onlinedown.net/v5/soft/202305/10/1683701655_958_464.jpg'; // Better Shin-chan avatar
+      avatarUrl =
+          'https://img.onlinedown.net/v5/soft/202305/10/1683701655_958_464.jpg'; // Better Shin-chan avatar
     } else if (vm.displayName.contains('小雨')) {
-      avatarUrl = 'https://api.dicebear.com/7.x/adventurer/png?seed=Misty&backgroundColor=f8f9fa';
+      avatarUrl =
+          'https://api.dicebear.com/7.x/adventurer/png?seed=Misty&backgroundColor=f8f9fa';
     } else if (vm.displayName.contains('阿杰')) {
-      avatarUrl = 'https://api.dicebear.com/7.x/adventurer/png?seed=Jack&backgroundColor=f8f9fa';
+      avatarUrl =
+          'https://api.dicebear.com/7.x/adventurer/png?seed=Jack&backgroundColor=f8f9fa';
     } else {
-      avatarUrl = 'https://api.dicebear.com/7.x/adventurer/png?seed=Oliver&backgroundColor=f8f9fa';
+      avatarUrl =
+          'https://api.dicebear.com/7.x/adventurer/png?seed=Oliver&backgroundColor=f8f9fa';
     }
 
     return Stack(
@@ -222,7 +286,10 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
           height: 96,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.1), width: 3),
+            border: Border.all(
+              color: const Color(0xFF3B82F6).withValues(alpha: 0.1),
+              width: 3,
+            ),
           ),
           child: CircularProgressIndicator(
             value: vm.temperatureValue / 100,
@@ -248,7 +315,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                 child: Center(
                   child: Text(
                     vm.displayName[0],
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.blue.shade300),
+                    style: TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.blue.shade300,
+                    ),
                   ),
                 ),
               ),
@@ -273,7 +344,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                 ),
               ],
             ),
-            child: const Icon(Icons.notifications_rounded, size: 12, color: Colors.white),
+            child: const Icon(
+              Icons.notifications_rounded,
+              size: 12,
+              color: Colors.white,
+            ),
           ),
         ),
       ],
@@ -291,11 +366,19 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.local_fire_department, size: 14, color: Colors.orange),
+          const Icon(
+            Icons.local_fire_department,
+            size: 14,
+            color: Colors.orange,
+          ),
           const SizedBox(width: 2),
           Text(
             '微热 ${vm.temperatureValue}',
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.orange),
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: Colors.orange,
+            ),
           ),
           const SizedBox(width: 2),
           const Icon(Icons.chevron_right, size: 12, color: Colors.orange),
@@ -304,7 +387,12 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
     );
   }
 
-  Widget _buildKeywordChip(String text, Color bgColor, Color textColor, IconData icon) {
+  Widget _buildKeywordChip(
+    String text,
+    Color bgColor,
+    Color textColor,
+    IconData icon,
+  ) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
@@ -397,10 +485,10 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
       child: _currentIndex == 0
           ? _buildXiangChuPanel(vm)
           : _currentIndex == 1
-              ? _buildLiaoJiePanel(vm)
-              : _currentIndex == 2
-                  ? _buildJiYiPanel(vm)
-                  : _buildFaXianPanel(vm),
+          ? _buildLiaoJiePanel(vm)
+          : _currentIndex == 2
+          ? _buildJiYiPanel(vm)
+          : _buildFaXianPanel(vm),
     );
   }
 
@@ -429,7 +517,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                 bottom: -10,
                 child: Opacity(
                   opacity: 0.03,
-                  child: Icon(Icons.chat_bubble_rounded, size: 160, color: Colors.blue.shade600),
+                  child: Icon(
+                    Icons.chat_bubble_rounded,
+                    size: 160,
+                    color: Colors.blue.shade600,
+                  ),
                 ),
               ),
               Positioned(
@@ -437,7 +529,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                 bottom: 30,
                 child: Opacity(
                   opacity: 0.03,
-                  child: Icon(Icons.lightbulb_rounded, size: 100, color: Colors.blue.shade600),
+                  child: Icon(
+                    Icons.lightbulb_rounded,
+                    size: 100,
+                    color: Colors.blue.shade600,
+                  ),
                 ),
               ),
               // Panel Content
@@ -459,13 +555,19 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                             borderRadius: BorderRadius.circular(14),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF4B89DC).withValues(alpha: 0.3),
+                                color: const Color(
+                                  0xFF4B89DC,
+                                ).withValues(alpha: 0.3),
                                 blurRadius: 10,
                                 offset: const Offset(0, 4),
                               ),
                             ],
                           ),
-                          child: const Icon(Icons.favorite_rounded, size: 20, color: Colors.white),
+                          child: const Icon(
+                            Icons.favorite_rounded,
+                            size: 20,
+                            color: Colors.white,
+                          ),
                         ),
                         const SizedBox(width: 16),
                         Text(
@@ -518,7 +620,12 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
               ),
             ],
           ),
-          const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 32, endIndent: 32),
+          const Divider(
+            height: 1,
+            color: Color(0xFFF1F5F9),
+            indent: 32,
+            endIndent: 32,
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
             child: Row(
@@ -526,10 +633,18 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                 Expanded(
                   child: TextButton.icon(
                     onPressed: () {},
-                    icon: const Icon(Icons.refresh_rounded, size: 20, color: Color(0xFF9CA3AF)),
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      size: 20,
+                      color: Color(0xFF9CA3AF),
+                    ),
                     label: const Text(
                       '换一条',
-                      style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 15, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        color: Color(0xFF9CA3AF),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -541,10 +656,18 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                 Expanded(
                   child: TextButton.icon(
                     onPressed: () {},
-                    icon: const Icon(Icons.help_outline_rounded, size: 20, color: Color(0xFF9CA3AF)),
+                    icon: const Icon(
+                      Icons.help_outline_rounded,
+                      size: 20,
+                      color: Color(0xFF9CA3AF),
+                    ),
                     label: const Text(
                       '不太准',
-                      style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 15, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        color: Color(0xFF9CA3AF),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -584,7 +707,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                     color: const Color(0xFFDBEAFE),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(Icons.contact_page_rounded, size: 20, color: Color(0xFF3B82F6)),
+                  child: const Icon(
+                    Icons.contact_page_rounded,
+                    size: 20,
+                    color: Color(0xFF3B82F6),
+                  ),
                 ),
                 const SizedBox(width: 16),
                 Text(
@@ -604,10 +731,17 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
             crossAxisCount: 2,
             childAspectRatio: 2.4,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            children: vm.basicInfoItems.entries.map((e) => _buildInfoItem(e.key, e.value)).toList(),
+            children: vm.basicInfoItems.entries
+                .map((e) => _buildInfoItem(e.key, e.value))
+                .toList(),
           ),
           const SizedBox(height: 16),
-          const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 32, endIndent: 32),
+          const Divider(
+            height: 1,
+            color: Color(0xFFF1F5F9),
+            indent: 32,
+            endIndent: 32,
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
             child: Row(
@@ -618,7 +752,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                       onPressed: () {},
                       child: const Text(
                         '查看全部资料',
-                        style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 15, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          color: Color(0xFF9CA3AF),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -632,10 +770,18 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                   child: Center(
                     child: TextButton.icon(
                       onPressed: () {},
-                      icon: const Icon(Icons.edit_rounded, size: 18, color: Color(0xFF9CA3AF)),
+                      icon: const Icon(
+                        Icons.edit_rounded,
+                        size: 18,
+                        color: Color(0xFF9CA3AF),
+                      ),
                       label: const Text(
                         '编辑',
-                        style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 15, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          color: Color(0xFF9CA3AF),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -687,12 +833,20 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
               children: [
                 Text(
                   label,
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF), fontWeight: FontWeight.w500),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF9CA3AF),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   value,
-                  style: const TextStyle(fontSize: 14, color: Color(0xFF374151), fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: Color(0xFF374151),
+                    fontWeight: FontWeight.w600,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -733,7 +887,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                     color: const Color(0xFFE0F2FE),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(Icons.menu_book_rounded, size: 20, color: Color(0xFF0EA5E9)),
+                  child: const Icon(
+                    Icons.menu_book_rounded,
+                    size: 20,
+                    color: Color(0xFF0EA5E9),
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Text(
@@ -748,7 +906,7 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
               ],
             ),
           ),
-          
+
           if (vm.memoryHighlights.isNotEmpty) ...[
             // 1. Featured Summary Section (Integrated into background)
             Padding(
@@ -763,19 +921,35 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                     child: Opacity(
                       opacity: 0.15,
                       child: Image.file(
-                        File(r'C:\Users\arthur\.gemini\antigravity\brain\56908116-16c5-4e82-8d40-d0d2f081c73f\book_quill_illustration_1777972244925.png'),
+                        File(
+                          r'C:\Users\arthur\.gemini\antigravity\brain\56908116-16c5-4e82-8d40-d0d2f081c73f\book_quill_illustration_1777972244925.png',
+                        ),
                         width: 170,
                         fit: BoxFit.contain,
-                        errorBuilder: (context, error, stackTrace) => const Icon(Icons.menu_book_rounded, size: 100, color: Colors.blue),
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Icon(
+                              Icons.menu_book_rounded,
+                              size: 100,
+                              color: Colors.blue,
+                            ),
                       ),
                     ),
                   ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.format_quote_rounded, color: Color(0xFFE0E7FF), size: 36),
+                      const Icon(
+                        Icons.format_quote_rounded,
+                        color: Color(0xFFE0E7FF),
+                        size: 36,
+                      ),
                       Padding(
-                        padding: const EdgeInsets.only(left: 8, right: 40, top: 2, bottom: 2),
+                        padding: const EdgeInsets.only(
+                          left: 8,
+                          right: 40,
+                          top: 2,
+                          bottom: 2,
+                        ),
                         child: Text(
                           vm.memoryHighlights.first.title,
                           style: GoogleFonts.notoSerifSc(
@@ -793,14 +967,22 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                           padding: const EdgeInsets.only(right: 20),
                           child: Transform.rotate(
                             angle: 3.14,
-                            child: const Icon(Icons.format_quote_rounded, color: Color(0xFFE0E7FF), size: 36),
+                            child: const Icon(
+                              Icons.format_quote_rounded,
+                              color: Color(0xFFE0E7FF),
+                              size: 36,
+                            ),
                           ),
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         '来自聊天 · 最近确认',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade400, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade400,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
@@ -809,21 +991,26 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
             ),
 
             const SizedBox(height: 8),
-            
+
             // 2. Memory List Items (Individual white cards)
-            ...vm.memoryHighlights.skip(1).map((m) => _buildJiYiItem(m.title, m.type)),
+            ...vm.memoryHighlights
+                .skip(1)
+                .map((m) => _buildJiYiItem(m.title, m.type)),
           ] else ...[
             const Padding(
               padding: EdgeInsets.all(48),
               child: Center(
                 child: Text(
                   '暂无记忆数据',
-                  style: TextStyle(color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ),
           ],
-          
+
           const SizedBox(height: 12),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 24),
@@ -839,20 +1026,36 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                     children: [
                       const Text(
                         '全部记忆',
-                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          color: Color(0xFF94A3B8),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const SizedBox(width: 4),
-                      Icon(Icons.chevron_right_rounded, size: 18, color: Colors.grey.shade300),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: Colors.grey.shade300,
+                      ),
                     ],
                   ),
                 ),
                 const Spacer(),
                 TextButton.icon(
                   onPressed: () {},
-                  icon: const Icon(Icons.settings_outlined, size: 16, color: Color(0xFF94A3B8)),
+                  icon: const Icon(
+                    Icons.settings_outlined,
+                    size: 16,
+                    color: Color(0xFF94A3B8),
+                  ),
                   label: const Text(
                     '管理',
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: Color(0xFF94A3B8),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -904,7 +1107,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          Icon(Icons.chevron_right_rounded, size: 18, color: Colors.grey.shade300),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: Colors.grey.shade300,
+          ),
         ],
       ),
     );
@@ -937,7 +1144,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                 top: 20,
                 child: Opacity(
                   opacity: 0.4,
-                  child: Icon(Icons.auto_awesome_rounded, size: 14, color: Colors.blue.shade100),
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 14,
+                    color: Colors.blue.shade100,
+                  ),
                 ),
               ),
               Positioned(
@@ -945,7 +1156,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                 top: 40,
                 child: Opacity(
                   opacity: 0.4,
-                  child: Icon(Icons.auto_awesome_rounded, size: 10, color: Colors.blue.shade100),
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 10,
+                    color: Colors.blue.shade100,
+                  ),
                 ),
               ),
               // Illustration
@@ -955,13 +1170,16 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                 child: Opacity(
                   opacity: 0.9,
                   child: Image.file(
-                    File(r'C:\Users\arthur\.gemini\antigravity\brain\56908116-16c5-4e82-8d40-d0d2f081c73f\little_things_icon_3d_1777973653463.png'),
+                    File(
+                      r'C:\Users\arthur\.gemini\antigravity\brain\56908116-16c5-4e82-8d40-d0d2f081c73f\little_things_icon_3d_1777973653463.png',
+                    ),
                     width: 150,
                     height: 120,
                     fit: BoxFit.contain,
                     color: Colors.white.withValues(alpha: 0.1),
                     colorBlendMode: BlendMode.dstATop, // This helps blending
-                    errorBuilder: (context, error, stackTrace) => const SizedBox(width: 140, height: 100),
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox(width: 140, height: 100),
                   ),
                 ),
               ),
@@ -975,7 +1193,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                         color: const Color(0xFFE0E7FF).withValues(alpha: 0.6),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.auto_awesome_rounded, size: 22, color: Color(0xFF6366F1)),
+                      child: const Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 22,
+                        color: Color(0xFF6366F1),
+                      ),
                     ),
                     const SizedBox(width: 16),
                     Column(
@@ -1005,15 +1227,20 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
               ),
             ],
           ),
-          
+
           const SizedBox(height: 12),
-          
+
           // List Items
           ...vm.smallNotes.map((note) => _buildFaXianItem(note)),
-          
+
           const SizedBox(height: 8),
-          const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 24, endIndent: 24),
-          
+          const Divider(
+            height: 1,
+            color: Color(0xFFF1F5F9),
+            indent: 24,
+            endIndent: 24,
+          ),
+
           // Footer
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
@@ -1035,18 +1262,30 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
                             ),
                           ),
                           const SizedBox(width: 4),
-                          const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFFBFDBFE)),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: Color(0xFFBFDBFE),
+                          ),
                         ],
                       ),
                     ),
                   ),
                 ),
-                Container(width: 1.5, height: 20, color: const Color(0xFFF1F5F9)),
+                Container(
+                  width: 1.5,
+                  height: 20,
+                  color: const Color(0xFFF1F5F9),
+                ),
                 Expanded(
                   child: Center(
                     child: TextButton.icon(
                       onPressed: () {},
-                      icon: const Icon(Icons.add_circle_outline_rounded, size: 20, color: Color(0xFF9CA3AF)),
+                      icon: const Icon(
+                        Icons.add_circle_outline_rounded,
+                        size: 20,
+                        color: Color(0xFF9CA3AF),
+                      ),
                       label: const Text(
                         '新增',
                         style: TextStyle(
@@ -1102,7 +1341,11 @@ class _PersonCardScreenState extends State<PersonCardScreen> with SingleTickerPr
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFFCBD5E1)),
+          const Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: Color(0xFFCBD5E1),
+          ),
         ],
       ),
     );

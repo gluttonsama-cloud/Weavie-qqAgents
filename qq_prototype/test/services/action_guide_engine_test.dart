@@ -125,7 +125,95 @@ void main() {
   });
 
   group('草稿微调', () {
-    test('adjustDraft 可以把已生成草稿调整得更自然', () {
+    test('演示路径里的文本草稿都有三种场景化微调，不走通用回退', () {
+      final cases = [
+        (ActionScenario.birthdayCare, 'casual'),
+        (ActionScenario.birthdayCare, 'heartfelt'),
+        (ActionScenario.birthdayCare, 'with_meme'),
+        (ActionScenario.lightCare, 'gentle'),
+        (ActionScenario.lightCare, 'follow_emotion'),
+        (ActionScenario.lightCare, 'invite'),
+        (ActionScenario.projectSync, 'casual_ask'),
+        (ActionScenario.projectSync, 'formal_sync'),
+        (ActionScenario.projectSync, 'gentle_push'),
+        (ActionScenario.projectSync, 'todo'),
+        (ActionScenario.projectSync, 'schedule'),
+        (ActionScenario.projectSync, 'teacher_confirm'),
+        (ActionScenario.projectSync, 'teacher_plan'),
+        (ActionScenario.projectSync, 'teacher_question'),
+        (ActionScenario.reconnect, 'follow_topic'),
+        (ActionScenario.reconnect, 'ask_status'),
+        (ActionScenario.reconnect, 'share'),
+      ];
+
+      for (final entry in cases) {
+        final draft = engine.generate(scenario: entry.$1, optionId: entry.$2);
+
+        for (final adjustment in [
+          DraftAdjustment.natural,
+          DraftAdjustment.restrained,
+          DraftAdjustment.closer,
+        ]) {
+          final adjusted = engine.adjustDraft(draft, adjustment);
+
+          expect(
+            adjusted.text.trim(),
+            isNotEmpty,
+            reason: '${entry.$1.name}_${entry.$2}_${adjustment.name}',
+          );
+          expect(
+            adjusted.text,
+            isNot(draft.text),
+            reason: '${entry.$1.name}_${entry.$2}_${adjustment.name}',
+          );
+          expect(
+            adjusted.text,
+            isNot(contains(draft.text)),
+            reason: '${entry.$1.name}_${entry.$2}_${adjustment.name}',
+          );
+          expect(
+            adjusted.text,
+            isNot(startsWith('[')),
+            reason: '${entry.$1.name}_${entry.$2}_${adjustment.name}',
+          );
+        }
+      }
+    });
+
+    test('表情包草稿不提供文字微调入口', () {
+      final birthdayEmoji = engine.generate(
+        scenario: ActionScenario.birthdayCare,
+        optionId: 'emoji',
+      );
+      final reconnectEmoji = engine.generate(
+        scenario: ActionScenario.reconnect,
+        optionId: 'emoji',
+      );
+      final lightCareEmoji = engine.generate(
+        scenario: ActionScenario.lightCare,
+        optionId: 'emoji',
+      );
+
+      expect(birthdayEmoji.adjustments, ['发送']);
+      expect(reconnectEmoji.adjustments, ['发送']);
+      expect(lightCareEmoji.adjustments, ['发送']);
+    });
+
+    test('连续点击不同微调时替换草稿，不拼接上一版', () {
+      final draft = engine.generate(
+        scenario: ActionScenario.birthdayCare,
+        optionId: 'casual',
+      );
+      final natural = engine.adjustDraft(draft, DraftAdjustment.natural);
+      final restrained = engine.adjustDraft(natural, DraftAdjustment.restrained);
+      final closer = engine.adjustDraft(restrained, DraftAdjustment.closer);
+
+      expect(restrained.text, isNot(contains(natural.text)));
+      expect(closer.text, isNot(contains(restrained.text)));
+      expect(closer.text, isNot(contains(natural.text)));
+    });
+
+    test('adjustDraft 用新文本替换原草稿，而不是在后面追加', () {
       final draft = engine.generate(
         scenario: ActionScenario.birthdayCare,
         optionId: 'with_meme',
@@ -134,23 +222,26 @@ void main() {
       final adjusted = engine.adjustDraft(draft, DraftAdjustment.natural);
 
       expect(adjusted.text, isNot(draft.text));
+      expect(adjusted.text, isNot(contains(draft.text)));
       expect(adjusted.tweaks, contains('更自然'));
     });
 
-    test('adjustDraft 可以把已生成草稿调整得更克制', () {
+    test('adjustDraft 按场景生成更克制文本，不串到其他关系语境', () {
       final draft = engine.generate(
-        scenario: ActionScenario.lightCare,
-        optionId: 'gentle',
+        scenario: ActionScenario.projectSync,
+        optionId: 'teacher_question',
       );
 
       final adjusted = engine.adjustDraft(draft, DraftAdjustment.restrained);
 
-      expect(adjusted.text, contains('不用急着回'));
+      expect(adjusted.text, '收到老师。想确认一下，实验报告中的复杂度分析是否需要单独成节？');
+      expect(adjusted.text, isNot(contains(draft.text)));
+      expect(adjusted.text, isNot(contains('不用急着回')));
       expect(adjusted.tweaks, contains('更克制'));
       expect(adjusted.adjustments, contains('发送'));
     });
 
-    test('adjustDraft 可以把已生成草稿调整得稍微靠近', () {
+    test('adjustDraft 可以把轻关心草稿调整得稍微靠近', () {
       final draft = engine.generate(
         scenario: ActionScenario.lightCare,
         optionId: 'gentle',

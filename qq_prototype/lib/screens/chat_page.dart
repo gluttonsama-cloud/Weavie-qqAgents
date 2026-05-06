@@ -63,11 +63,23 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _refreshMemoryCapture() {
+    final group = _orchestrator.inspectChatForMemoryCapture(
+      widget.conversationId,
+    );
     setState(() {
-      _availableMemoryGroup = _orchestrator.inspectChatForMemoryCapture(
-        widget.conversationId,
-      );
+      _availableMemoryGroup = group;
+      if (_shouldAutoOpenMemoryGroup(group)) {
+        _activeMemoryGroup = group;
+        _memoryCardIndex = 0;
+        _savedMemoryCount = 0;
+      }
     });
+  }
+
+  bool _shouldAutoOpenMemoryGroup(MemoryCaptureGroup? group) {
+    if (group == null || group.items.length != 1) return false;
+    final item = group.items.single;
+    return item.title.contains('没有联系') || item.title.contains('未联系');
   }
 
   void _scrollToBottom({bool immediate = false}) {
@@ -278,7 +290,7 @@ class _ChatPageState extends State<ChatPage> {
         return Scaffold(
           backgroundColor: const Color(0xFFF2F3F5),
           extendBodyBehindAppBar: true,
-          appBar: _buildAppBar(conv),
+          appBar: _buildAppBar(conv, state),
           body: Column(
             children: [
               Expanded(
@@ -460,7 +472,7 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(Conversation conv) {
+  PreferredSizeWidget _buildAppBar(Conversation conv, AppState state) {
     return PreferredSize(
       preferredSize: const Size.fromHeight(kToolbarHeight + 10),
       child: ClipRRect(
@@ -493,12 +505,36 @@ class _ChatPageState extends State<ChatPage> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.hearing_outlined,
-                      size: 16,
-                      color: Color(0xFF999999),
-                    ),
+                    if (!conv.isGroup && conv.contact != null) ...[
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          '·',
+                          style: TextStyle(
+                            color: Color(0xFFCCCCCC),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${state.personCardForFriend(conv.contact!.id).temperatureValue}℃',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w300,
+                          color: Color(0xFF7B8DFF),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ] else
+                      const Padding(
+                        padding: EdgeInsets.only(left: 4),
+                        child: Icon(
+                          Icons.hearing_outlined,
+                          size: 16,
+                          color: Color(0xFF999999),
+                        ),
+                      ),
                   ],
                 ),
                 if (!conv.isGroup && conv.contact?.signature != null)
@@ -574,6 +610,7 @@ class _ChatPageState extends State<ChatPage> {
   bool _shouldShowMemoryCapture(int index, Conversation conv) {
     final group = _availableMemoryGroup;
     if (group == null || _activeMemoryGroup != null) return false;
+    if (_shouldAutoOpenMemoryGroup(group)) return false;
 
     var lastMatchingIndex = -1;
     for (var i = 0; i < conv.messages.length; i++) {

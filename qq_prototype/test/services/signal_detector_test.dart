@@ -21,14 +21,18 @@ void main() {
         id: 'conv_c1',
         type: ConversationType.private_,
         contact: Contact(
-          id: 'c1', name: '小陈', avatarLetter: 'C',
-          themeColor: Colors.amber, group: '大学同学',
+          id: 'c1',
+          name: '小陈',
+          avatarLetter: 'C',
+          themeColor: Colors.amber,
+          group: '大学同学',
           relationType: RelationType.friend,
         ),
         messages: [
           Message(
             text: '下周三我生日，不过估计还在赶 AIGC 比赛。',
-            isMe: false, senderName: '小陈',
+            isMe: false,
+            senderName: '小陈',
             timestamp: DateTime.now().subtract(const Duration(minutes: 30)),
           ),
           Message(
@@ -38,7 +42,8 @@ void main() {
           ),
           Message(
             text: '哈哈，先活过这周再说。',
-            isMe: false, senderName: '小陈',
+            isMe: false,
+            senderName: '小陈',
             timestamp: DateTime.now().subtract(const Duration(minutes: 25)),
           ),
         ],
@@ -66,15 +71,21 @@ void main() {
         id: 'conv_c4',
         type: ConversationType.private_,
         contact: Contact(
-          id: 'c4', name: '阿杰', avatarLetter: 'J',
-          themeColor: Colors.blueGrey, group: '朋友',
+          id: 'c4',
+          name: '阿杰',
+          avatarLetter: 'J',
+          themeColor: Colors.blueGrey,
+          group: '朋友',
           relationType: RelationType.friend,
         ),
         messages: [
           Message(
             text: '上次那个游戏更新你看了吗？',
-            isMe: false, senderName: '阿杰',
-            timestamp: DateTime.now().subtract(const Duration(days: 21, hours: 2)),
+            isMe: false,
+            senderName: '阿杰',
+            timestamp: DateTime.now().subtract(
+              const Duration(days: 21, hours: 2),
+            ),
           ),
           Message(
             text: '还没，感觉这次改动挺多。',
@@ -90,13 +101,46 @@ void main() {
       expect(reconnect.first.suggestedScenario, ActionScenario.reconnect);
     });
 
+    test('张老师聊天应返回课程 DDL 事项信号', () {
+      final conv = Conversation(
+        id: 'conv_c5',
+        type: ConversationType.private_,
+        contact: Contact(
+          id: 'c5',
+          name: '张老师',
+          avatarLetter: 'Z',
+          themeColor: Colors.indigo,
+          group: '老师',
+          relationType: RelationType.teacher,
+        ),
+        messages: [
+          Message(
+            text: '数据结构实验报告周五 23:59 前提交，注意别压到最后。',
+            isMe: false,
+            senderName: '张老师',
+          ),
+        ],
+      );
+
+      final signals = detector.detectForConversation(conv);
+      final ddl = signals.where((signal) => signal.type == SignalType.project);
+
+      expect(ddl.length, 1);
+      expect(ddl.first.summary, '课程事项：数据结构实验报告周五截止');
+      expect(ddl.first.sensitivity, SensitivityLevel.low);
+      expect(ddl.first.suggestedScenario, ActionScenario.projectSync);
+    });
+
     test('普通无关聊天应返回空数组', () {
       final conv = Conversation(
         id: 'conv_test',
         type: ConversationType.private_,
         contact: Contact(
-          id: 'c99', name: '路人', avatarLetter: 'R',
-          themeColor: Colors.grey, group: '其他',
+          id: 'c99',
+          name: '路人',
+          avatarLetter: 'R',
+          themeColor: Colors.grey,
+          group: '其他',
           relationType: RelationType.friend,
         ),
         messages: [
@@ -113,9 +157,14 @@ void main() {
   group('detectForDynamic', () {
     test('小雨低能量动态应返回 1 个情绪信号和 lightCare 场景', () {
       final dynamic = QzoneDynamic(
-        id: 'f1', friendId: 'c2', friendName: '小雨', avatar: 'Y',
+        id: 'f1',
+        friendId: 'c2',
+        friendName: '小雨',
+        avatar: 'Y',
         content: '今天真的累到不想说话。',
-        publishedAt: DateTime.now(), detectedMemoryIds: [], isWoven: false,
+        publishedAt: DateTime.now(),
+        detectedMemoryIds: [],
+        isWoven: false,
       );
 
       final signals = detector.detectForDynamic(dynamic);
@@ -127,9 +176,14 @@ void main() {
 
     test('小林项目动态应返回 1 个项目信号和 projectSync 场景', () {
       final dynamic = QzoneDynamic(
-        id: 'f2', friendId: 'c3', friendName: '小林', avatar: 'L',
+        id: 'f2',
+        friendId: 'c3',
+        friendName: '小林',
+        avatar: 'L',
         content: '答辩 PPT 初稿周五前得同步一下。',
-        publishedAt: DateTime.now(), detectedMemoryIds: [], isWoven: false,
+        publishedAt: DateTime.now(),
+        detectedMemoryIds: [],
+        isWoven: false,
       );
 
       final signals = detector.detectForDynamic(dynamic);
@@ -140,9 +194,14 @@ void main() {
 
     test('小陈 AIGC ddl 动态应返回 event 信号', () {
       final dynamic = QzoneDynamic(
-        id: 'f3', friendId: 'c1', friendName: '小陈', avatar: 'C',
+        id: 'f3',
+        friendId: 'c1',
+        friendName: '小陈',
+        avatar: 'C',
         content: 'AIGC 比赛 ddl 又近了一点。',
-        publishedAt: DateTime.now(), detectedMemoryIds: [], isWoven: false,
+        publishedAt: DateTime.now(),
+        detectedMemoryIds: [],
+        isWoven: false,
       );
 
       final signals = detector.detectForDynamic(dynamic);
@@ -153,9 +212,14 @@ void main() {
 
     test('普通无关动态应返回空数组', () {
       final dynamic = QzoneDynamic(
-        id: 'f99', friendId: 'c99', friendName: '路人', avatar: 'R',
+        id: 'f99',
+        friendId: 'c99',
+        friendName: '路人',
+        avatar: 'R',
         content: '天气不错。',
-        publishedAt: DateTime.now(), detectedMemoryIds: [], isWoven: false,
+        publishedAt: DateTime.now(),
+        detectedMemoryIds: [],
+        isWoven: false,
       );
 
       final signals = detector.detectForDynamic(dynamic);

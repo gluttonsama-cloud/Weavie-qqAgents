@@ -61,12 +61,14 @@ class ActionGuidePlan {
 }
 
 class GeneratedMessage {
+  final ActionScenario scenario;
   final String optionId;
   final String text;
   final List<String> tweaks;
   final List<String> adjustments;
 
   GeneratedMessage({
+    required this.scenario,
     required this.optionId,
     required this.text,
     this.tweaks = const [],

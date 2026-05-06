@@ -366,6 +366,9 @@ class ZhiyouAgentOrchestrator {
     if (memory.type == MemoryType.birthday) {
       return '$friendName生日将近';
     }
+    if (_isCourseDeadline(memory)) {
+      return '数据结构实验报告周五截止';
+    }
     if (_isQZoneAtomicTitle(memory.title)) {
       return memory.title;
     }
@@ -384,6 +387,9 @@ class ZhiyouAgentOrchestrator {
   String _captureDescription(SocialMemory memory) {
     if (memory.type == MemoryType.birthday) {
       return '生日当天可提醒你轻松祝福。';
+    }
+    if (_isCourseDeadline(memory)) {
+      return '这可以帮你记住课程截止时间，后续提醒提交。';
     }
     if (memory.type == MemoryType.dynamic || memory.type == MemoryType.status) {
       return '这可以帮助织友给出更有分寸的轻关心建议。';
@@ -424,6 +430,7 @@ class ZhiyouAgentOrchestrator {
   }
 
   String _reminderModeForMemory(SocialMemory memory) {
+    if (_isCourseDeadline(memory)) return '提前一天';
     return memory.type == MemoryType.birthday ? '当天提醒' : '仅记录';
   }
 
@@ -454,6 +461,7 @@ class ZhiyouAgentOrchestrator {
   }
 
   String _frontTagForMemory(SocialMemory memory) {
+    if (_isCourseDeadline(memory)) return '课程事项';
     if (memory.title == '报名了 AIGC 比赛') return '事件';
     if (memory.title == '这个月要赶作品') return '近况';
     if (memory.title == '比赛结束后想去上海') return '计划';
@@ -464,6 +472,11 @@ class ZhiyouAgentOrchestrator {
       MemoryType.dynamic || MemoryType.status => '心情状态',
       MemoryType.topic || MemoryType.preference => '兴趣特质',
     };
+  }
+
+  bool _isCourseDeadline(SocialMemory memory) {
+    final source = '${memory.title} ${memory.detail} ${memory.sourceText}';
+    return source.contains('数据结构') && source.contains('实验报告');
   }
 
   String _buildNarration({
