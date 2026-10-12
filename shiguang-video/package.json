@@ -1,0 +1,19 @@
+{
+  "name": "shiguang-video",
+  "private": true,
+  "version": "0.1.0",
+  "description": "食光管家功能演示视频网页舞台",
+  "scripts": {
+    "sync:assets": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"New-Item -ItemType Directory -Force apps/presentation-web/public | Out-Null; Copy-Item -Recurse -Force public/assets apps/presentation-web/public/\"",
+    "dev": "npm --workspace apps/presentation-web run dev",
+    "build": "npm --workspace apps/presentation-web run build",
+    "lint": "npm --workspace apps/presentation-web run lint",
+    "remotion:studio": "npm --workspace apps/remotion-scenes run studio",
+    "remotion:render:ai": "npm --workspace apps/remotion-scenes run render:ai",
+    "remotion:render:loop": "npm --workspace apps/remotion-scenes run render:loop"
+  },
+  "workspaces": [
+    "apps/presentation-web",
+    "apps/remotion-scenes"
+  ]
+}

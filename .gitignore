@@ -93,6 +93,11 @@ app.*.map.json
 __pycache__/
 *.py[cod]
 
+# Node.js / Next.js generated dependencies and build output
+**/node_modules/
+**/.next/
+*.tsbuildinfo
+
 # Local generated docs or exports
 *.zip
 *.tar

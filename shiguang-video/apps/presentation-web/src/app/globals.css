@@ -1,0 +1,53 @@
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@100..900&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #fbf8ef;
+  --foreground: #1c221e;
+  --accent: #3f6546;
+  --accent-soft: #eef3eb;
+  --card-bg: rgba(255, 253, 246, 0.72);
+  --glass-border: rgba(216, 222, 207, 0.6);
+  --shadow-premium: 0 30px 100px rgba(45, 57, 43, 0.18);
+  --shadow-card: 0 20px 50px rgba(45, 57, 43, 0.12);
+}
+
+@layer base {
+  body {
+    @apply bg-[var(--background)] text-[var(--foreground)] antialiased selection:bg-[#d7e6d1];
+    font-family: 'Outfit', system-ui, sans-serif;
+  }
+
+  h1, h2, h3 {
+    font-family: 'Instrument Serif', serif;
+  }
+}
+
+@layer components {
+  .premium-glass {
+    @apply bg-[var(--card-bg)] backdrop-blur-xl border border-[var(--glass-border)] shadow-[var(--shadow-card)];
+  }
+
+  .magazine-grid {
+    background-image: radial-gradient(circle at 1px 1px, rgba(38, 48, 40, 0.04) 1px, transparent 0);
+    background-size: 32px 32px;
+  }
+
+  .spatial-shadow {
+    filter: drop-shadow(0 40px 80px rgba(45, 57, 43, 0.22));
+  }
+}
+
+/* Custom Scrollbar for hidden but functional usage */
+::-webkit-scrollbar {
+  width: 0px;
+  background: transparent;
+}
+
+::selection {
+  background: #3f6546;
+  color: white;
+}

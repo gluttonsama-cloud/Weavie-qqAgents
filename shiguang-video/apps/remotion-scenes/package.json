@@ -1,0 +1,21 @@
+{
+  "name": "@shiguang-video/remotion-scenes",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:ai": "remotion render src/index.ts AIPipeline ../../public/assets/remotion-renders/M1-ai-pipeline.mp4",
+    "render:loop": "remotion render src/index.ts HealthLoop ../../public/assets/remotion-renders/M2-health-loop.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.385",
+    "remotion": "^4.0.385",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.2",
+    "typescript": "^5.7.2"
+  }
+}
